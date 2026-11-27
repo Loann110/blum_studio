@@ -47,6 +47,16 @@ test("resources kinds and bad kind", () => {
   assert.ok(err(listResourcesTool("sounds")).includes("fonts|"));
   assert.ok(err(listResourcesTool("palettes")).includes("fonts|"));
   assert.ok(err(listResourcesTool("fonts", 123)).includes("must be text"));
+  // The catalogue stays small for an agent's context, the full row on demand.
+  const all = listResourcesTool("photos");
+  assert.ok(all.length < 30_000, `${all.length} bytes`);
+  const first = (JSON.parse(all) as Array<{ id: string; url: string; palette: string[] }>)[0];
+  assert.ok(first.url.startsWith("https://") && first.palette.every((h) => h.startsWith("#")));
+  assert.ok(Array.isArray((JSON.parse(listResourcesTool("photos", first.id)) as Array<{ colors: unknown }>)[0].colors));
+  // Accents and case never hide a photo: "Café" finds what "cafe" finds.
+  const cafe = JSON.parse(listResourcesTool("photos", "cafe")) as unknown[];
+  assert.ok(cafe.length > 0);
+  assert.equal((JSON.parse(listResourcesTool("photos", "Café")) as unknown[]).length, cafe.length);
 });
 
 test("text overflow uses the real font and the wrap", async () => {
@@ -71,4 +81,16 @@ test("short box reports overflow when the width fits", async () => {
   }]);
   const report = JSON.parse(await checkDesignTool(made.id)) as { findings: Array<{ check: string; item: string }> };
   assert.ok(report.findings.some((f) => f.check === "text_overflow" && f.item === "short"), JSON.stringify(report));
+});
+
+test("notes alone keep the score at 100", async () => {
+  const made = JSON.parse(createDesignTool("Notes", "story")) as { id: string };
+  await applyOpsTool(made.id, [{
+    op: "add",
+    item: { id: "empty", name: "empty", type: "text", x: 540, y: 900, width: 700, height: 200, props: { text: "", font: "Inter", size: 96, color: "#111111" } },
+  }]);
+  const report = JSON.parse(await checkDesignTool(made.id)) as { findings: Array<{ level: string }>; score: number };
+  assert.ok(report.findings.length > 0 && report.findings.every((f) => f.level === "info"), JSON.stringify(report));
+  assert.equal(report.score, 100);
+  assert.equal((JSON.parse(await polishScoreTool(made.id)) as { score: number }).score, 100);
 });

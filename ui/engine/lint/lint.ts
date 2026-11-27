@@ -118,14 +118,30 @@ function contains(item: Item, x: number, y: number): boolean {
   return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
 }
 
-// Colours under the text's centre and inner corners: the topmost filled
+// Where the letters really are: text sits at the top of its box, aligned
+// left, centre or right, so a wide or tall box is mostly empty. Rotated text
+// keeps the whole box (estimate only: the server measures real fonts).
+function inkBox(it: Item): { minX: number; maxX: number; minY: number; maxY: number } {
+  const box = boundingBox(it);
+  if (it.angle % 360 !== 0) return box;
+  const t = it.props as TextProps;
+  const width = Math.min(textWidth(it), it.width);
+  const lines = Math.max(1, Math.ceil(textWidth(it) / Math.max(1, it.width)));
+  const height = Math.min(it.height, lines * t.size * t.lineHeight);
+  let minX = box.minX;
+  if (t.align === 'center') minX = box.minX + (it.width - width) / 2;
+  else if (t.align === 'right') minX = box.maxX - width;
+  return { minX, maxX: minX + width, minY: box.minY, maxY: box.minY + height };
+}
+
+// Colours under the letters' centre and inner corners: the topmost filled
 // shape drawn before it, else the page. Null when a picture is under it.
 function coloursBehind(
   flat: Placed[],
   index: number,
   page: string[] | null,
 ): string[] | null {
-  const box = boundingBox(flat[index].absolute);
+  const box = inkBox(flat[index].absolute);
   const dx = (box.maxX - box.minX) * 0.4;
   const dy = (box.maxY - box.minY) * 0.4;
   const cx = (box.minX + box.maxX) / 2;
@@ -287,17 +303,18 @@ export function lintModel(doc: Design): LintReport {
     }
   }
 
-  for (let i = 0; i < doc.items.length; i++) {
-    for (let k = i + 1; k < doc.items.length; k++) {
-      const a = doc.items[i];
-      const c = doc.items[k];
-      if (!a || !c || !a.visible || !c.visible) continue;
+  // Flat order is draw order (a group's children sit at the group's place), so
+  // texts inside groups are checked like top-level ones, on absolute boxes.
+  for (let i = 0; i < flat.length; i++) {
+    for (let k = i + 1; k < flat.length; k++) {
+      const a = flat[i].item;
+      const c = flat[k].item;
       // Only a readable text can lose its words: decorative washes never warn.
       if (a.type !== 'text' || !readableText(contrasts.get(a), (a.props as TextProps).text)) continue;
       if (c.type === 'text') {
         // Two readable texts on each other: the upper one hides the lower's words.
         if (!readableText(contrasts.get(c), (c.props as TextProps).text)) continue;
-        const r = overlapRatio(a, c);
+        const r = overlapRatio(flat[i].absolute, flat[k].absolute);
         if (r > 0.05) {
           add('overlap', 'warn', a.id, `'${a.id}' overlaps '${c.id}'`);
         }
@@ -305,18 +322,25 @@ export function lintModel(doc: Design): LintReport {
         // A solid shape on top buries the words only past a third of their box.
         // Photos, images and stickers keep their transparency (a cut-out's box
         // overstates it), so their boxes alone never warn.
-        if (coverRatio(a, c) > 0.3) {
+        if (coverRatio(flat[i].absolute, flat[k].absolute) > 0.3) {
           add('overlap', 'warn', a.id, `'${a.id}' overlaps '${c.id}'`);
         }
+      } else if (c.type !== 'shape' && c.type !== 'group' && coverRatio(flat[i].absolute, flat[k].absolute) > 0.3) {
+        // A picture's box overstates what it hides, so only a note: the eye judges.
+        add('covered', 'info', a.id, `'${a.id}' may be covered by '${c.id}': check it in preview`);
       }
     }
   }
 
+  return { findings, score: careScore(findings) };
+}
+
+// The one care score: errors cost 20, warnings 8, notes are for the eye only.
+export function careScore(findings: { level: string }[]): number {
   let score = 100;
   for (const f of findings) {
     if (f.level === 'error') score -= 20;
     else if (f.level === 'warn') score -= 8;
-    // Notes are for the eye only and never lower the score.
   }
-  return { findings, score: Math.max(0, score) };
+  return Math.max(0, score);
 }

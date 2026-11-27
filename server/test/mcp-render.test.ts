@@ -30,7 +30,7 @@ test("preview is a small png", async () => {
   assert.equal(parts[0].type, "image");
   const [w, h] = pngSize(Buffer.from(parts[0].data, "base64"));
   assert.ok(w <= 400 && h > 0, `${w}x${h}`);
-  assert.equal(await previewTool("no-such-id"), "error: unknown design 'no-such-id' (use list_designs to see ids)");
+  assert.ok(err(await previewTool("no-such-id") as string).includes("unknown design"));
   assert.ok(Array.isArray(await previewTool(made.id, "huge")));
 });
 
@@ -99,8 +99,11 @@ test("export to a taken out_path keeps it and writes -2", async () => {
   const out = `${dir}${path.sep}sub${path.sep}..${path.sep}poster.png`;
   const sentinel = Buffer.from("SENTINEL-ORIGINAL");
   fs.writeFileSync(out, sentinel);
-  const got = JSON.parse(await exportPngTool(made.id, out)) as { path: string };
+  const got = JSON.parse(await exportPngTool(made.id, out)) as { path: string; note?: string };
   assert.equal(got.path, path.join(real, "poster-2.png"));
+  assert.match(got.note ?? "", /poster\.png already existed and was kept; wrote poster-2\.png/);
+  const fresh = JSON.parse(await exportPngTool(made.id, path.join(real, "new.png"))) as { note?: string };
+  assert.equal(fresh.note, undefined);
   assert.ok(fs.readFileSync(path.join(real, "poster.png")).equals(sentinel));
   assert.deepEqual(pngSize(fs.readFileSync(got.path)), [1080, 1920]);
 });
