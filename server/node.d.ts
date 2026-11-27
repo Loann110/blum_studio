@@ -25,6 +25,27 @@ declare module "node:http" {
   export function createServer(
     handler: (req: IncomingMessage, res: ServerResponse) => void,
   ): Server;
+  export interface ClientResponse {
+    statusCode?: number;
+    headers: Record<string, string | string[] | undefined>;
+    on(event: "data", fn: (chunk: Buffer) => void): void;
+    on(event: "end" | "error" | "close", fn: (arg?: unknown) => void): void;
+    destroy(): void;
+  }
+  export interface ClientRequest {
+    on(event: "error", fn: (e: Error) => void): void;
+    destroy(err?: Error): void;
+    end(): void;
+  }
+  export interface RequestOptions {
+    hostname?: string;
+    port?: number;
+    path?: string;
+    method?: string;
+    headers?: Record<string, string>;
+    lookup?: (hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => void;
+  }
+  export function request(options: RequestOptions, callback?: (res: ClientResponse) => void): ClientRequest;
 }
 
 declare module "node:fs" {
@@ -32,6 +53,7 @@ declare module "node:fs" {
   export function readFileSync(p: string, enc: "utf-8"): string;
   export function readFileSync(p: string): Buffer;
   export function writeFileSync(p: string, data: string | Buffer, enc?: "utf-8"): void;
+  export function writeFileSync(p: string, data: string | Buffer, opts?: { flag?: string }): void;
   export function unlinkSync(p: string): void;
   export function mkdirSync(p: string, opts?: { recursive?: boolean }): void;
   export function statSync(p: string): { mtimeMs: number; size: number; isDirectory(): boolean; isFile(): boolean };
@@ -39,6 +61,9 @@ declare module "node:fs" {
   export function rmSync(p: string, opts?: { recursive?: boolean; force?: boolean }): void;
   export function readdirSync(p: string): string[];
   export function renameSync(a: string, b: string): void;
+  export function realpathSync(p: string): string;
+  export function openSync(p: string, flags: string): number;
+  export function closeSync(fd: number): void;
   export interface ReadStream {
     pipe<T>(dest: T): T;
   }
@@ -58,6 +83,9 @@ declare module "node:fs" {
     statSync: typeof statSync;
     readdirSync: typeof readdirSync;
     renameSync: typeof renameSync;
+    realpathSync: typeof realpathSync;
+    openSync: typeof openSync;
+    closeSync: typeof closeSync;
     mkdtempSync: typeof mkdtempSync;
     rmSync: typeof rmSync;
     createReadStream: typeof createReadStream;
@@ -96,15 +124,61 @@ declare module "node:crypto" {
   export function randomBytes(n: number): Buffer;
 }
 
+declare module "node:https" {
+  export interface ClientResponse {
+    statusCode?: number;
+    headers: Record<string, string | string[] | undefined>;
+    on(event: "data", fn: (chunk: Buffer) => void): void;
+    on(event: "end" | "error" | "close", fn: (arg?: unknown) => void): void;
+    destroy(): void;
+  }
+  export interface ClientRequest {
+    on(event: "error", fn: (e: Error) => void): void;
+    destroy(err?: Error): void;
+    end(): void;
+  }
+  export interface RequestOptions {
+    hostname?: string;
+    port?: number;
+    path?: string;
+    method?: string;
+    headers?: Record<string, string>;
+    lookup?: (hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => void;
+  }
+  export function request(options: RequestOptions, callback?: (res: ClientResponse) => void): ClientRequest;
+}
+
+declare module "node:net" {
+  export function isIP(s: string): number;
+  export function isIPv4(s: string): boolean;
+  export function isIPv6(s: string): boolean;
+  export class BlockList {
+    addSubnet(network: string, prefix: number, family?: "ipv4" | "ipv6"): void;
+    check(address: string, family?: "ipv4" | "ipv6"): boolean;
+  }
+}
+
+declare module "node:dns" {
+  export namespace promises {
+    export function lookup(host: string, opts: { all: true }): Promise<Array<{ address: string; family: number }>>;
+  }
+}
+
 declare module "node:child_process" {
   export function execSync(cmd: string, opts?: { timeout?: number }): Buffer;
   export interface SpawnStdio {
     on(event: "data", fn: (chunk: Buffer) => void): void;
   }
+  export interface SpawnStdin {
+    write(data: string): void;
+    end(): void;
+  }
   export interface ChildProcess {
     pid?: number;
+    stdin?: SpawnStdin | null;
     stdout?: SpawnStdio | null;
     stderr?: SpawnStdio | null;
+    kill(signal?: string): void;
     on(event: "error", fn: (e: Error) => void): void;
     on(event: "close", fn: (code: number | null) => void): void;
   }
@@ -114,7 +188,7 @@ declare module "node:child_process" {
     opts?: {
       cwd?: string;
       env?: Record<string, string | undefined>;
-      stdio?: Array<"ignore" | "pipe"> | "ignore" | "inherit";
+      stdio?: Array<"ignore" | "pipe" | "inherit"> | "ignore" | "inherit";
       detached?: boolean;
       windowsHide?: boolean;
     },
@@ -184,7 +258,7 @@ declare var process: {
   cwd(): string;
   execPath: string;
   platform: string;
-  kill(pid: number, signal?: string): void;
+  kill(pid: number, signal?: string | number): void;
   exit(code?: number): never;
   on(event: "exit" | "SIGINT" | "SIGTERM", fn: () => void): void;
   on(event: "unhandledRejection" | "uncaughtException", fn: (reason: unknown) => void): void;

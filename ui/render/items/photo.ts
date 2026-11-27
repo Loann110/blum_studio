@@ -4,6 +4,8 @@ import { esc, joinUrl, num } from '../util.js';
 import { dropShadow } from './shape.js';
 import { resolveColor } from '../colour.js';
 import { parseVector, serializeVector } from '../../engine/vector.js';
+import { isSafeImageSrc } from '../../engine/sources.js';
+import { isStickerId } from '../../engine/names.js';
 
 // A vector is shown as an image (data URI): even a missed check could not run
 // script or load anything from there. An invalid one shows the empty placeholder.
@@ -14,6 +16,12 @@ function vectorSrc(svg: string | undefined): string {
   } catch {
     return '';
   }
+}
+
+// Refused ids render the placeholder: hand-edited files never reach the engine.
+function stickerSrc(id: string | undefined): string {
+  const s = String(id ?? '');
+  return isStickerId(s) ? `stickers/${s}` : '';
 }
 
 /** One look for a filter preset; our own named mixes. */
@@ -58,11 +66,14 @@ function vignetteOverlay(p: FilterProps): string {
 }
 
 export function resolveSrc(src: string, assetsBase: string, mediaBase: string): string {
+  // Refused sources render nothing: hand-edited files never reach the engine.
+  if (!isSafeImageSrc(src)) return '';
   if (src.startsWith('media/')) return joinUrl(mediaBase, src.slice('media/'.length));
   if (src.startsWith('designs/media/')) {
     return joinUrl(mediaBase, src.slice('designs/media/'.length));
   }
-  if (/^(https?:|file:|data:|\/)/.test(src)) return src;
+  // A vetted relative path never holds a colon, so one means remote or data.
+  if (src.includes(':')) return src;
   return joinUrl(assetsBase, src);
 }
 
@@ -113,7 +124,7 @@ export function photoMarkup(
       item.type === 'vector'
         ? vectorSrc((props as StickerProps).svg)
         : item.type === 'sticker'
-        ? `stickers/${(props as StickerProps).sticker ?? ''}`
+        ? stickerSrc((props as StickerProps).sticker)
         : item.type === 'photo'
           ? ((props as PhotoProps).src ?? '')
           : ((props as ImageProps).src ?? '');

@@ -1,8 +1,8 @@
 // Media: store a local file or URL as design media, returns its src.
 import fs from "node:fs";
 import { removeBackground } from "../../export/cutout.js";
-import { downloadImage, importImage, UnknownDesign } from "../../store.js";
-import { badDesignId, toolError } from "../trust.js";
+import { designPath, downloadImage, importImage, UnknownDesign } from "../../store.js";
+import { badDesignId, refuseTemplate, toolError } from "../trust.js";
 
 export async function importImageTool(
   id: unknown,
@@ -12,11 +12,16 @@ export async function importImageTool(
 ): Promise<string> {
   const problem = badDesignId(id);
   if (problem) return toolError(problem);
+  const refused = refuseTemplate(id);
+  if (refused) return refused;
   if (typeof source !== "string" || !source.trim()) {
     return toolError("source must be an http(s) URL or a local file path (use list_resources('photos') for URLs)");
   }
   if (typeof filename !== "string" || !filename.trim()) {
     return toolError("filename must be text (the media name, e.g. 'hero')");
+  }
+  if (!fs.existsSync(designPath(id as string))) {
+    return toolError(`unknown design '${id}' (use list_designs to see ids)`);
   }
   let data: Buffer;
   let name: string;

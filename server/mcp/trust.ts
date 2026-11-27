@@ -2,7 +2,7 @@
 // paths, sticker refs), so a crafted id can never walk out of designs/.
 import fs from "node:fs";
 import path from "node:path";
-import { getDesign, UnknownDesign, withDesignLock, type Design } from "../store.js";
+import { getDesign, isTemplateId, UnknownDesign, withDesignLock, type Design } from "../store.js";
 import { designsDir } from "../paths.js";
 import { searchStickers } from "../resources.js";
 
@@ -36,6 +36,15 @@ export function badDesignId(id: unknown): string | null {
   return null;
 }
 
+// Shipped examples are starting points, not drafts: every MCP write refuses
+// them here, so an agent starts from create_design instead of changing one.
+export function refuseTemplate(id: unknown): string {
+  if (typeof id === "string" && isTemplateId(id)) {
+    return toolError(`'${id}' is an example design (examples are read-only: start from create_design instead)`);
+  }
+  return "";
+}
+
 // Fresh design from disk plus an error reply ("" when fine). Reads the file
 // on every call, so edits the editor saved meanwhile are visible here too.
 export function loadDesign(id: unknown): { design: Design | null; err: string } {
@@ -66,7 +75,33 @@ export function checkOutPath(outPath: unknown, ext = ".png"): { target: string |
       err: toolError(`directory '${parent}' does not exist (create it first or drop out_path to use designs/)`),
     };
   }
-  return { target: outPath, err: "" };
+  // Collapse symlinks first: a symlinked parent must not redirect the write.
+  let realParent: string;
+  try {
+    realParent = fs.realpathSync(parent === "" ? "." : parent);
+  } catch {
+    return {
+      target: null,
+      err: toolError(`directory '${parent}' does not exist (create it first or drop out_path to use designs/)`),
+    };
+  }
+  // Never replace an existing file: exclusive-create the name (same -2 rule
+  // as media), so two exports racing for it cannot both win.
+  const target = path.join(realParent, path.basename(outPath));
+  const suffix = path.extname(target) || ext;
+  const stem = target.slice(0, target.length - suffix.length);
+  for (let n = 1; n < 1000; n++) {
+    const candidate = n === 1 ? target : `${stem}-${n}${suffix}`;
+    try {
+      fs.closeSync(fs.openSync(candidate, "wx"));
+      return { target: candidate, err: "" };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
+        return { target: null, err: toolError(`cannot write to '${outPath}' (${(e as Error).message})`) };
+      }
+    }
+  }
+  return { target: null, err: toolError(`cannot write to '${outPath}' (all -2..-999 names are taken)`) };
 }
 
 export function defaultPngPath(id: string): string {
