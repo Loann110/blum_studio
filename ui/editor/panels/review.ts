@@ -1,7 +1,7 @@
 // Editor review panel: checks and care score.
 import { findItem, type DesignItem, type EditorState } from '../state.js';
 import { hooks, loadNote } from './hooks.js';
-import { checkDesign } from '../api.js';
+import { checkDesign, getUsage, type AgentUsage } from '../api.js';
 
 interface PanelFinding {
   check: string;
@@ -33,6 +33,33 @@ function friendly(f: PanelFinding): string {
   });
 }
 
+function shortTokens(n: number): string {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
+  return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+}
+
+function shortTime(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
+/** Measured figures when the console made the design, else a labelled estimate. */
+function usageLine(u: Partial<AgentUsage>): string {
+  const m = u.measured;
+  if (m) {
+    const shared = m.designs > 1 ? ` · whole session, ${m.designs} designs` : '';
+    // Runs recorded before the cache split carry no cached count: say nothing then.
+    const cached = m.cached ? ` (${shortTokens(m.cached)} cached)` : '';
+    return `Claude Code: ${shortTokens(m.tokens)} tokens${cached} · ` +
+      `$${m.costUsd.toFixed(2)} · ${shortTime(m.ms / 1000)} · measured${shared}`;
+  }
+  const cal = u.calibration ?? { factor: 1, samples: 0 };
+  const basis = cal.samples ? `calibrated on ${cal.samples} measured run${cal.samples === 1 ? '' : 's'}` : 'uncalibrated';
+  const calls = u.calls ?? 0;
+  return `Agent: ${calls} call${calls === 1 ? '' : 's'} · ${shortTime(u.active ?? 0)} active · ` +
+    `~$${((u.usd ?? 0) * cal.factor).toFixed(2)} (estimate, ${basis})`;
+}
+
 export async function renderReview(root: HTMLElement, st: EditorState): Promise<void> {
   if (!hooks) return;
   const box = document.createElement('div');
@@ -44,6 +71,8 @@ export async function renderReview(root: HTMLElement, st: EditorState): Promise<
   btn.className = 'btn';
   btn.innerHTML = '<i data-lucide="shield"></i> Check design';
   const findings = document.createElement('div');
+  const agent = document.createElement('div');
+  agent.className = 'agent-usage';
   btn.addEventListener('click', () => void refresh());
   const refresh = async (): Promise<void> => {
     if (!hooks) return;
@@ -100,8 +129,14 @@ export async function renderReview(root: HTMLElement, st: EditorState): Promise<
       findings.append(loadNote(`Check failed: ${(err as Error).message}`));
     }
   };
-  box.append(score, btn);
+  box.append(score, btn, agent);
 
   root.append(box, findings);
   await refresh();
+  try {
+    const usage = await getUsage(st.id);
+    if (usage.calls || usage.measured) agent.textContent = usageLine(usage);
+  } catch {
+    // the estimate is optional; the score still shows
+  }
 }
