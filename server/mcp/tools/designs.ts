@@ -2,6 +2,7 @@
 // Every design starts empty (user decision): no tool copies a design.
 import fs from "node:fs";
 import { designRulesFile } from "../../paths.js";
+import { fold } from "../../resources.js";
 import { compactDesign } from "../compact.js";
 import { itemExamplesDoc } from "../item-examples.js";
 import { forget as forgetHistory } from "../../histories.js";
@@ -11,15 +12,30 @@ import { CUSTOM_MAX, CUSTOM_MIN, FORMATS } from "../../../ui/engine/index.js";
 import { badDesignId, loadDesign, toolError, withDesignLock } from "../trust.js";
 
 export function overviewTool(): string {
+  // One reply to start: the intro plus the docs an agent would read next.
+  const formats =
+    FORMATS.map((f) => `${f.id} ${f.width}x${f.height}`).join(", ") + `, custom ${CUSTOM_MIN}..${CUSTOM_MAX} px`;
   return `Pages as JSON: create any format, check it, export PNG or PDF.
 Short replies: apply_ops gives ok + touched ids, get_design one line
 per object, preview returns an image (region=[x,y,w,h] zooms).
-list_formats shows every size. Before designing, read
-style_guide() (composition, hierarchy, type, color, photo, depth,
-finish, avoid), then style_guide('types') to pick one. Floor: text in the
-safe zone; body >= minimum; contrast >= 4.5:1; never cover a face.
-Start from create_design + add ops, never copy (api_info items: full
-examples). Preview each batch; check_design, then export.`;
+list_formats shows every size. The design rules follow below, and
+style_guide('<brief in a few words>') returns the matching archetype.
+Floor: text in the safe zone; body >= minimum; contrast >= 4.5:1;
+never cover a face. Start from create_design + add ops, never copy
+(api_info items: full examples). Preview each batch; check_design,
+then export.
+
+Rules:
+${styleGuideTool()}
+
+Items:
+${apiInfoTool("items")}
+
+Ops:
+${apiInfoTool("ops")}
+
+Formats:
+${formats}`;
 }
 
 const DOCS: Record<string, string> = {
@@ -42,7 +58,7 @@ const DOCS: Record<string, string> = {
     "(without src the frame warns). " +
     "Colors are #rrggbb or rgba(r,g,b,a). x/y is the item center in design px.",
   ops:
-    "apply_ops takes [{op, ...}]. Ops: add {item}, update {id, patch}, remove {id}, " +
+    "apply_ops takes [{op, ...}]. Ops: add {item}, update {id, patch} (patch fields flat or under props), remove {id}, " +
     "reorder {id, to: front|back|forward|backward} or {id, index} (top-level items only, " +
     "never inside a group: ungroup first), duplicate {id, name?}, " +
     "lock {id, locked}, group {ids (2 or more), name?}, ungroup {id}, align {ids, align: " +
@@ -50,9 +66,10 @@ const DOCS: Record<string, string> = {
     "arrange {layout} (one op for a whole layout: " +
     "{stack: column|row, items: [...], align, gap: sm|md|lg, zone: safe|canvas} " +
     "or {anchors: {id: top|bottom|left|right|center}}), " +
-    "set_background {background}: {kind, color} for a flat colour " +
+    "set_background {background}: {kind: color, color} for a flat colour " +
     "(color needs a color), {kind: gradient, angle, stops: [{at, color}]} " +
-    "(2+ stops; radial: true gives a round halo from the center instead of a linear sweep), " +
+    "(2+ stops; angle in degrees like CSS: 180 = top to bottom, 90 = left to right; " +
+    "radial: true gives a round halo from the center instead of a linear sweep), " +
     "{kind: pattern, pattern: dots|grid|stripes|checker|waves|crosses|zigzag|" +
     "triangles|hexagons|diamonds|scallops|bricks|hearts|stars|zellige|scales|arches, patternColor, patternBackground, " +
     "patternScale (0.25..4, base tile 60px), patternAngle, patternWeight (0.25..4)} " +
@@ -63,14 +80,14 @@ const DOCS: Record<string, string> = {
     "lineHeight, letterSpacing, decoration, strikethrough, textCase, background, " +
     "list (none|bullet|numbered), curve (none|up|down), curveAmount (0..400), " +
     "shrinkToFit, minSize, shadowColor, shadowX, shadowY, shadowBlur, " +
-    "stroke, strokeWidth, gradient ({angle, stops} or {radial: true, stops}, clipped to the glyphs), " +
+    "stroke, strokeWidth, gradient ({angle, stops} or {radial: true, stops}, angle like set_background, clipped to the glyphs), " +
     "hollow, haloColor, haloBlur, edge (0..100 torn edge in px, 0 = straight cut), textFill. " +
     "Photo: src, mask (rect|circle|arch|star|blob|heart), cornerRadius, " +
     "outlineColor, outlineWidth (0..100), " +
     "filterPreset (original|vivid|warm|cold|mono|noir|faded|vintage|" +
     "dramatic), brightness, contrast, saturation (-100..100), hue " +
     "(-180..180), blur, vignette (0..100), grayscale, sepia. " +
-    "Shape: fill (a color, {color}, or {angle|radial: true, stops} for a gradient fill), " +
+    "Shape: fill (a color, {color}, or {angle|radial: true, stops} for a gradient fill, angle like set_background), " +
     "stroke, strokeWidth, cornerRadius, edge (0..100 torn edge in px, 0 = straight cut), shape, shadowColor, " +
     "shadowX, shadowY, shadowBlur, bend (-1..1), headSize (0..500, 0 " +
     "= auto), lineStyle (solid|dashed|dotted), startCap/endCap (none|arrow|triangle|circle|square|bar), points (3..12), " +
@@ -83,9 +100,12 @@ const DOCS: Record<string, string> = {
     "check_design returns findings (error|warn|info) and a 0..100 score. " +
     "Checks: text_too_small (below the format minimum: list_formats), text_overflow (real font, wrapped), unsafe_zone and " +
     "off_canvas (text only: pictures and shapes may bleed), overlap (text on text, or a solid shape over text, groups included), " +
-    "covered (note: a picture drawn over text, check it in preview), empty_design, " +
+    "covered (note: a picture drawn over text, check it in preview), empty_design, empty_band " +
+    "(note: a strip taller than 25 % of the page holds nothing), " +
+    "all_centered (note: every text is centred), " +
     "contrast (WCAG, against what is really behind the text; contrast_picture note on photos), empty_text, photo_empty " +
-    "(warn when the frame has no image). " +
+    "(warn when the frame has no image), font_families (warn past 2 families). " +
+    "image_failed (error when a remote image does not load: pick another src). " +
     "Score: 100 minus 20 per error and 8 per warn; notes (info) never lower it. " +
     "polish_score is the score alone with error/warning counts. " +
     "Fix warns and errors before exporting.",
@@ -131,10 +151,30 @@ export function styleGuideTool(topic: unknown = ""): string {
       .join("\n\n");
   }
   const key = typeof topic === "string" ? topic.toLowerCase() : "";
-  if (!(key in GUIDES)) {
-    return toolError("Unknown topic. Try: " + Object.keys(GUIDES).sort().join(", "));
+  if (key in GUIDES) return GUIDES[key];
+  // Anything else is brief text, matched against the picker's keyword
+  // lists; a type: id that is not listed stays a plain lookup miss.
+  if (typeof topic === "string" && !key.startsWith("type:")) {
+    const found = matchBrief(topic, GUIDES);
+    if (found) return found;
+    return toolError("Unknown topic. Try: " + Object.keys(GUIDES).sort().join(", ") + ", or describe the brief in a few words");
   }
-  return GUIDES[key];
+  return toolError("Unknown topic. Try: " + Object.keys(GUIDES).sort().join(", "));
+}
+
+// The type picker already maps brief words to an archetype, so the
+// match reads its lists instead of keeping a second copy of them.
+function matchBrief(brief: string, guides: Record<string, string>): string | null {
+  // Whole words only, so "news" does not hit "new".
+  const words = (s: string): string => ` ${fold(s).replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const folded = words(brief);
+  let best: { id: string; hits: string[] } | null = null;
+  for (const m of (guides["types"] ?? "").matchAll(/\(([^)]*)\)\s*->\s*(type:[a-z-]+)/g)) {
+    const hits = m[1].split(",").map((w) => w.trim()).filter((w) => words(w).trim() && folded.includes(words(w)));
+    if (hits.length > 0 && (!best || hits.length > best.hits.length)) best = { id: m[2], hits };
+  }
+  if (!best || !(best.id in guides)) return null;
+  return `${best.id} (matched: ${best.hits.join(", ")})\n${guides[best.id]}`;
 }
 
 export function listFormatsTool(): string {

@@ -9,6 +9,7 @@ import {
   EngineError,
   applyOps,
   lintDesign,
+  compositionNotes,
   snapMoveAt,
   validateDesign,
 } from './index.js';
@@ -471,6 +472,47 @@ describe('lint: overlaps warn only when reading suffers', () => {
   });
 });
 
+describe('lint: font families', () => {
+  const text = (id: string, font: string, y: number, weight = 700, extra: Json = {}): Json => ({
+    id, name: id, type: 'text', x: 540, y, width: 800, height: 140,
+    ...extra,
+    props: { text: 'Hello', font, size: 96, weight, color: '#111111' },
+  });
+  const story = (items: Json[]): Json => ({
+    version: 1, name: 'T', format: 'story', background: { kind: 'color', color: '#ffffff' }, items,
+  });
+  const familyFindings = (d: Json): Array<{ check: string; level: string; item: string; message: string }> =>
+    (lintDesign(d).findings as Array<{ check: string; level: string; item: string; message: string }>)
+      .filter((f) => f.check === 'font_families');
+
+  it('three families warn once', () => {
+    const found = familyFindings(story([text('a', 'Anton', 400), text('b', 'Inter', 700), text('c', 'Lora', 1000)]));
+    assert.equal(found.length, 1);
+    assert.equal(found[0].level, 'warn');
+    assert.equal(found[0].item, 'c');
+    assert.equal(found[0].message, '3 font families (Anton, Inter, Lora): keep 2 at most');
+  });
+
+  it('two families in several weights stay quiet', () => {
+    const d = story([
+      text('a', 'Anton', 300, 400),
+      text('b', 'anton', 600, 900),
+      text('c', 'Inter', 900, 400),
+      text('e', 'INTER', 1200, 700),
+    ]);
+    assert.deepEqual(familyFindings(d), []);
+  });
+
+  it('a hidden third family stays quiet', () => {
+    const hidden: Json = {
+      id: 'g', name: 'g', type: 'group', x: 540, y: 1000, width: 800, height: 300, visible: false,
+      items: [{ ...text('c', 'Lora', -70), x: 0 }, { ...text('d', 'Lora', 70), x: 0 }],
+    };
+    const d = story([text('a', 'Anton', 400), text('b', 'Inter', 700), text('e', 'Caveat', 1000, 700, { visible: false }), hidden]);
+    assert.deepEqual(familyFindings(d), []);
+  });
+});
+
 describe('page formats', () => {
   const blank = (format: string, extra: Json = {}): Json => ({
     version: 1, name: 'T', format, background: { kind: 'color', color: '#ffffff' }, items: [], ...extra,
@@ -636,6 +678,29 @@ describe('background patterns', () => {
         background: { kind: 'pattern', pattern: 'paisley', patternColor: '#111111' },
       }]),
       /background pattern must be/,
+    );
+  });
+});
+
+describe('flat background alias', () => {
+  const story = (): Json => ({
+    version: 1, name: 'T', format: 'story',
+    background: { kind: 'color', color: '#ffffff' }, items: [],
+  });
+
+  it('kind flat stores as color; an unknown kind still fails', () => {
+    const out = applyOps(story(), [{
+      op: 'set_background',
+      background: { kind: 'flat', color: '#112233' },
+    }]) as Json;
+    assert.equal((out.background as Json).kind, 'color');
+    assert.equal((out.background as Json).color, '#112233');
+    assert.throws(
+      () => applyOps(story(), [{
+        op: 'set_background',
+        background: { kind: 'solid', color: '#112233' },
+      }]),
+      /background kind must be color\|gradient\|pattern\|image/,
     );
   });
 });
@@ -831,5 +896,142 @@ describe('css injection', () => {
     }
     assert.ok(html.includes("font-family:'Inter'"));
     assert.ok(html.includes('color:#111111'));
+  });
+});
+
+describe('update patch props', () => {
+  const story = (): Json => ({
+    version: 1, name: 'T', format: 'story',
+    background: { kind: 'color', color: '#ffffff' }, items: [],
+  });
+  const add = {
+    op: 'add',
+    item: {
+      id: 't', name: 't', type: 'text', x: 540, y: 960, width: 800, height: 200,
+      props: { text: 'Hi', font: 'Inter', size: 96, color: '#111111' },
+    },
+  };
+
+  it('a props object merges as if flat', () => {
+    const one = applyOps(story(), [add]) as Json;
+    const two = applyOps(one, [{ op: 'update', id: 't', patch: { props: { color: '#ff0000' } } }]) as Json;
+    assert.equal((((two.items as Json[])[0].props) as Json).color, '#ff0000');
+  });
+
+  it('an invalid props value fails like the flat field', () => {
+    const one = applyOps(story(), [add]) as Json;
+    let flat = '';
+    let nested = '';
+    try {
+      applyOps(one, [{ op: 'update', id: 't', patch: { color: 'nope' } }]);
+    } catch (e) {
+      flat = (e as Error).message;
+    }
+    try {
+      applyOps(one, [{ op: 'update', id: 't', patch: { props: { color: 'nope' } } }]);
+    } catch (e) {
+      nested = (e as Error).message;
+    }
+    assert.match(flat, /bad color 'nope'/);
+    assert.equal(nested, flat);
+  });
+
+  it('an unknown props field still fails', () => {
+    const one = applyOps(story(), [add]) as Json;
+    assert.throws(
+      () => applyOps(one, [{ op: 'update', id: 't', patch: { props: { zzz_nope: 'x' } } }]),
+      /unknown field 'zzz_nope'/,
+    );
+  });
+});
+
+describe('full-bleed photo corners', () => {
+  const story = (): Json => ({
+    version: 1, name: 'T', format: 'story',
+    background: { kind: 'color', color: '#ffffff' }, items: [],
+  });
+  const photo = (box: Json, props: Json): Json => ({
+    op: 'add',
+    item: {
+      id: 'p', name: 'p', type: 'photo', ...box,
+      props: { src: 'https://example.com/a.jpg', ...props },
+    },
+  });
+  const full = { x: 540, y: 960, width: 1080, height: 1920 };
+  const small = { x: 540, y: 960, width: 600, height: 600 };
+  const radiusOf = (d: Json): unknown => ((d.items as Json[])[0].props as Json).cornerRadius;
+
+  it('a full-page photo without cornerRadius gets square corners', () => {
+    const out = applyOps(story(), [photo(full, {})]) as Json;
+    assert.equal(radiusOf(out), 0);
+  });
+
+  it('an explicit cornerRadius is always kept', () => {
+    const out = applyOps(story(), [photo(full, { cornerRadius: 30 })]) as Json;
+    assert.equal(radiusOf(out), 30);
+  });
+
+  it('a small photo without cornerRadius keeps the default', () => {
+    const out = applyOps(story(), [photo(small, {})]) as Json;
+    assert.equal(radiusOf(out), 48);
+  });
+
+  it('a saved design read back keeps its radius', () => {
+    const saved: Json = {
+      ...story(),
+      items: [{
+        id: 'p', name: 'p', type: 'photo', ...full,
+        props: { src: 'https://example.com/a.jpg', cornerRadius: 48 },
+      }],
+    };
+    assert.equal(radiusOf(applyOps(saved, []) as Json), 48);
+  });
+});
+
+describe('composition notes: empty band', () => {
+  const story = (items: Json[]): Json => ({
+    version: 1, name: 'T', format: 'story', background: { kind: 'color', color: '#ffffff' }, items,
+  });
+  const rect = (id: string, y: number, height = 300): Json => ({ id, name: id, type: 'shape', x: 540, y, width: 800, height, props: { shape: 'rect', fill: '#111111' } });
+
+  it('items in the top half only note the empty foot', () => {
+    const notes = compositionNotes(story([rect('a', 150), rect('b', 450), rect('c', 810)]));
+    assert.deepEqual(notes, [{ check: 'empty_band', level: 'info', item: '', message: 'rows 50-100 % are empty: anchor the foot (date bar, photo, CTA) or make the calm deliberate' }]);
+  });
+
+  it('a full-page photo, spread items or under 3 items give no note', () => {
+    const photo: Json = { id: 'p', name: 'p', type: 'photo', x: 540, y: 960, width: 1080, height: 1920, props: { src: 'https://example.com/a.jpg' } };
+    assert.deepEqual(compositionNotes(story([photo, rect('a', 150), rect('b', 450)])), []);
+    assert.deepEqual(compositionNotes(story([rect('a', 250, 500), rect('b', 960, 500), rect('c', 1670, 500)])), []);
+    assert.deepEqual(compositionNotes(story([rect('a', 150), rect('b', 450)])), []);
+    const middle = compositionNotes(story([rect('a', 150), rect('b', 1650), rect('c', 1770)]));
+    assert.ok(middle[0].message.startsWith('rows 16-78 % are empty: spread the content'), middle[0]?.message);
+  });
+
+  it('the note stays out of lintDesign and its score', () => {
+    const d = story([rect('a', 150), rect('b', 450), rect('c', 810)]);
+    assert.ok(!(lintDesign(d).findings as Array<{ check: string }>).some((f) => f.check === 'empty_band'));
+  });
+});
+
+describe('composition notes: all centred', () => {
+  const story = (items: Json[]): Json => ({
+    version: 1, name: 'T', format: 'story', background: { kind: 'color', color: '#ffffff' }, items,
+  });
+  const text = (id: string, y: number, x = 540, align = 'center', extra: Json = {}): Json => ({
+    id, name: id, type: 'text', x, y, width: 800, height: 140, ...extra,
+    props: { text: 'Hello', font: 'Inter', size: 96, weight: 700, color: '#111111', align },
+  });
+  const checks = (d: Json): string[] => (compositionNotes(d) as Array<{ check: string }>).map((f) => f.check);
+
+  it('four centred texts note the flat alignment', () => {
+    const d = story([text('a', 300), text('b', 700), text('c', 1100), text('d', 1500)]);
+    assert.deepEqual(compositionNotes(d), [{ check: 'all_centered', level: 'info', item: '', message: 'every text is centred: try one left-aligned block or an off-centre hero for tension (fine for invitations and quotes)' }]);
+  });
+
+  it('one left-aligned block, under 4 texts or a hidden fourth give no note', () => {
+    assert.deepEqual(checks(story([text('a', 300), text('b', 700), text('c', 1100), text('d', 1500, 216, 'left')])), []);
+    assert.deepEqual(checks(story([text('a', 300), text('b', 850), text('c', 1400)])), []);
+    assert.deepEqual(checks(story([text('a', 300), text('b', 850), text('c', 1400), text('d', 1500, 540, 'center', { visible: false })])), []);
   });
 });

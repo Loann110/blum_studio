@@ -29,10 +29,25 @@ function text(id: string): Record<string, unknown> {
   return { id, name: id, type: "text", x: 540, y: 420, width: 900, height: 200, props: { text: "Hello", font: "Inter", size: 96, weight: 700, color: "#111111" } };
 }
 
-test("overview states rules and stays compact", () => {
+test("overview states rules in one reply", () => {
   const out = overviewTool();
   assert.ok(out.includes("list_formats") && out.includes("check_design"));
-  assert.ok(out.length <= 650);
+  assert.ok(out.length < 16000, `overview is ${out.length} chars`);
+});
+
+test("overview carries the start pack in one reply", () => {
+  const out = overviewTool();
+  assert.ok(out.includes(styleGuideTool()), "rules");
+  assert.ok(out.includes(apiInfoTool("items")), "item examples");
+  assert.ok(out.includes(apiInfoTool("ops")), "ops");
+  assert.ok(out.includes("story 1080x1920"), "formats");
+  assert.ok(out.length < 16000, `overview is ${out.length} chars`);
+});
+
+test("overview inlines docs without changing them", () => {
+  assert.ok(!styleGuideTool().includes("apply_ops takes"));
+  assert.ok(!apiInfoTool("items").includes("Composition. Margins"));
+  assert.ok(!apiInfoTool("items").includes("story 1080x1920"));
 });
 
 test("docs name only topics and rules that exist", () => {
@@ -40,11 +55,12 @@ test("docs name only topics and rules that exist", () => {
   for (const topic of ["composition", "hierarchy", "type", "color", "photo", "depth", "finish", "avoid", "types"]) {
     assert.ok(!styleGuideTool(topic).includes('"ok":false'), topic);
   }
-  assert.ok(overviewTool().includes("composition") && !overviewTool().includes("grid"));
+  assert.ok(overviewTool().includes("composition") && !overviewTool().includes("style_guide('grid')"));
   const lint = apiInfoTool("lint");
   assert.ok(lint.includes("list_formats") && !lint.includes("<30px"));
   assert.ok(lint.includes("never lower") && lint.includes("covered"));
   assert.ok(apiInfoTool("ops").includes("2 or more"));
+  assert.ok(apiInfoTool("ops").includes("180 = top to bottom"));
 });
 
 test("api_info topics and bad topic", () => {
@@ -64,6 +80,24 @@ test("style_guide full and topics", () => {
   assert.ok(styleGuideTool("types").includes("Type picker"));
   assert.ok(styleGuideTool("type:quote").includes("25 words"));
   assert.ok(styleGuideTool("nope").includes("Unknown topic"));
+});
+
+test("style_guide brief picks the archetype", () => {
+  const concert = styleGuideTool("jazz concert friday night");
+  assert.ok(concert.startsWith("type:announcement (matched: concert)"), concert.slice(0, 120));
+  assert.ok(concert.includes("date-and-place bar"));
+  const sale = styleGuideTool("soldes -30 % ce weekend");
+  assert.ok(sale.startsWith("type:sale-offer (matched: -30 %, soldes)"), sale.slice(0, 120));
+  // Whole words: "news" is an announcement, not the launch keyword "new"; French briefs match too.
+  assert.ok(styleGuideTool("news of the week").startsWith("type:announcement"));
+  assert.ok(styleGuideTool("mariage de Léa et Tom").startsWith("type:event-invitation"));
+  const promo = styleGuideTool("huge promo, all prices cut this weekend");
+  assert.ok(promo.startsWith("type:sale-offer"), promo.slice(0, 120));
+  assert.ok(promo.includes("matched: promo"));
+  assert.ok(styleGuideTool("photo").includes("calm area"));
+  const miss = JSON.parse(styleGuideTool("zzz qqq")) as { ok: boolean; error: string };
+  assert.equal(miss.ok, false);
+  assert.ok(miss.error.includes("Unknown topic") && miss.error.includes("or describe the brief in a few words"));
 });
 
 test("create happy and bad format", () => {
