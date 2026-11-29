@@ -31,6 +31,24 @@
 .blum-stage .bText {
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  /* the text block is centred in its box, so y is the centre of the visible text. */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Menu rows (list: leader): label, dotted leader, value on one line. */
+.blum-stage .bText .bRow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+}
+
+.blum-stage .bText .bLead {
+  flex: 1;
+  min-width: 1em;
+  border-bottom: 0.09em dotted currentColor;
+  opacity: 0.55;
 }
 
 /* Bullet and numbered lists keep the box's face; spacing scales with it. */

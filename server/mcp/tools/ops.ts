@@ -4,6 +4,7 @@ import { applyOps } from "../../../ui/engine/index.js";
 import { historyFor } from "../../histories.js";
 import { saveDesign } from "../../store.js";
 import { touchedIds, walkIds } from "../compact.js";
+import { fitTexts } from "./fit.js";
 import { badSticker, loadDesign, refuseTemplate, toolError, withDesignLock } from "../trust.js";
 
 type Op = Record<string, unknown>;
@@ -71,7 +72,7 @@ export async function applyOpsTool(id: unknown, ops: unknown): Promise<string> {
   }
   const rejected = rejectSilentShapes(ops as Op[]);
   if (rejected) return rejected;
-  return withDesignLock(id as string, () => {
+  return withDesignLock(id as string, async () => {
     // Re-read inside the lock: the editor may have saved since loadDesign.
     const fresh = loadDesign(id);
     if (fresh.err) return fresh.err;
@@ -82,6 +83,18 @@ export async function applyOpsTool(id: unknown, ops: unknown): Promise<string> {
     } catch (e) {
       return toolError(`${(e as Error).message} (nothing was applied)`);
     }
+    const after = walkIds(updated.items);
+    const ids = touchedIds(ops as Op[], before, after);
+    // touched texts take their measured height; the batch's arranges then run again on the true sizes.
+    const texts = await fitTexts(updated, ids);
+    const arranges = (ops as Op[]).filter((o) => o.op === "arrange");
+    if (Object.keys(texts).length && arranges.length) {
+      try {
+        updated = applyOps(updated, arranges) as Record<string, unknown>;
+      } catch (e) {
+        return toolError(`${(e as Error).message} (nothing was applied)`);
+      }
+    }
     try {
       saveDesign(id as string, updated);
     } catch (e) {
@@ -89,8 +102,7 @@ export async function applyOpsTool(id: unknown, ops: unknown): Promise<string> {
     }
     // Push the pre-change state so the first undo reverts this batch.
     historyFor(id as string).push(fresh.design as Record<string, unknown>);
-    const after = walkIds(updated.items);
-    return JSON.stringify({ ok: true, ids: touchedIds(ops as Op[], before, after) });
+    return JSON.stringify(Object.keys(texts).length ? { ok: true, ids, texts } : { ok: true, ids });
   });
 }
 

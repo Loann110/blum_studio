@@ -73,6 +73,13 @@ function gradientFill(p: TextProps): string {
 /** Flat body: one span, or a list when bullets/numbers are on. */
 function textLines(p: TextProps): string {
   const lines = String(p.text ?? '').split('\n');
+  if (p.list === 'leader') {
+    // One row per line, "label<TAB>value" with a dotted leader between.
+    return lines.map((line) => {
+      const [label, ...rest] = line.split('\t');
+      return `<div class="bRow"><span>${esc(label) || '<br>'}</span><span class="bLead"></span><span>${esc(rest.join(' '))}</span></div>`;
+    }).join('');
+  }
   if (p.list !== 'bullet' && p.list !== 'numbered') return esc(p.text ?? '');
   const tag = p.list === 'bullet' ? 'ul' : 'ol';
   const items = lines.map((line) => `<li>${esc(line) || '<br>'}</li>`).join('');
@@ -121,24 +128,24 @@ export function textMarkup(
       : '';
     if (edgeAmt > 0) style.push(`filter:url(#${edgeId})`);
     const curved = p.curve === 'up' || p.curve === 'down';
-    const listed = p.list === 'bullet' || p.list === 'numbered';
+    const listed = p.list === 'bullet' || p.list === 'numbered' || p.list === 'leader';
     if (p.background && (curved || listed)) {
       // Behind the whole box: an inline span cannot wrap a block list or an SVG arc.
       style.push(`background:${esc(resolveColor(p.background, 'transparent'))}`);
     } else if (!curved && p.background) {
       const span = ` style="background:${esc(resolveColor(p.background, 'transparent'))}"`;
-      return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><span${span}>${textLines(p)}</span></div>`;
+      return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><div><span${span}>${textLines(p)}</span></div></div>`;
     }
     const body = curved ? curvedText(item, p, w, h) : textLines(p);
     const photo = textPhotoFill(p, assetsBase, mediaBase);
     if (!curved && photo) {
       // Photo text: the image shows through the glyphs, the flat color drops out.
-      return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><span style="${esc(photo)}">${body}</span></div>`;
+      return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><div><span style="${esc(photo)}">${body}</span></div></div>`;
     }
     const fill = gradientFill(p);
     if (!curved && fill) {
       // Gradient text: the gradient clips to the glyphs, the flat color drops out.
-      return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><span style="${esc(fill)}">${body}</span></div>`;
+      return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><div><span style="${esc(fill)}">${body}</span></div></div>`;
     }
-    return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><span>${body}</span></div>`;
+    return `${edgeDefs}<div class="bText" style="${esc(style.join(';'))}"><div><span>${body}</span></div></div>`;
 }

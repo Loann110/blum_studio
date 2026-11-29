@@ -30,6 +30,10 @@ export interface LayoutSpec {
   gap: string;
   zone: string;
   anchors: Map<string, string>;
+  /** [x, y, w, h] box the stack fills instead of the zone, or empty. */
+  region: number[];
+  /** start|center|end along the stack axis. */
+  justify: string;
 }
 
 export interface Op {
@@ -98,14 +102,21 @@ export function parseOp(d: Json): Op {
     gap: 'md',
     zone: 'safe',
     anchors: new Map(),
+    region: [],
+    justify: 'center',
   };
   let hasLayout = false;
   if (isObj(d['layout'])) {
     const l = d['layout'] as Json;
     layout.stack = str(l, 'stack');
     layout.align = str(l, 'align');
-    layout.gap = str(l, 'gap', 'md');
+    // gap is sm|md|lg or a number of design px.
+    layout.gap = typeof l['gap'] === 'number' ? String(l['gap']) : str(l, 'gap', 'md');
     layout.zone = str(l, 'zone', 'safe');
+    layout.justify = str(l, 'justify', 'center');
+    if (Array.isArray(l['region'])) {
+      for (const v of l['region'] as unknown[]) layout.region.push(Number(v));
+    }
     if (Array.isArray(l['items'])) {
       for (const i of l['items'] as unknown[]) layout.items.push(i as string);
     }

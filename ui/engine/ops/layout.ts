@@ -9,6 +9,8 @@ import { findItem } from './lookup.js';
 function gapPx(gap: string): number {
   if (gap === 'sm') return 24;
   if (gap === 'lg') return 80;
+  const px = Number(gap); // a number of design px
+  if (gap !== 'md' && Number.isFinite(px) && px >= 0) return px;
   return 48;
 }
 
@@ -26,9 +28,19 @@ export function solveLayout(doc: Design, spec: LayoutSpec): string {
   const w = canvasWidth(doc);
   const h = canvasHeight(doc);
   const m = safeMargins(doc);
-  const box = spec.zone === 'canvas'
-    ? { minX: 0, minY: 0, maxX: w, maxY: h }
-    : { minX: m.sides, minY: m.top, maxX: w - m.sides, maxY: h - m.bottom };
+  if (spec.justify !== 'start' && spec.justify !== 'center' && spec.justify !== 'end') {
+    return 'justify must be start|center|end';
+  }
+  const r = spec.region;
+  if (r.length > 0 && (r.length !== 4 || r.some((v) => !Number.isFinite(v)) || r[2] <= 0 || r[3] <= 0)) {
+    return 'region must be [x, y, width, height] with a positive size';
+  }
+  // a region [x, y, w, h] (top-left corner and size) replaces the zone.
+  const box = r.length === 4
+    ? { minX: r[0], minY: r[1], maxX: r[0] + r[2], maxY: r[1] + r[3] }
+    : spec.zone === 'canvas'
+      ? { minX: 0, minY: 0, maxX: w, maxY: h }
+      : { minX: m.sides, minY: m.top, maxX: w - m.sides, maxY: h - m.bottom };
   const cx = (box.minX + box.maxX) / 2;
   const cy = (box.minY + box.maxY) / 2;
 
@@ -82,8 +94,9 @@ export function solveLayout(doc: Design, spec: LayoutSpec): string {
   total += gap * (parts.length - 1);
 
   const span = column ? box.maxY - box.minY : box.maxX - box.minX;
-  let cursor = column ? box.minY + (span - total) / 2 : box.minX + (span - total) / 2;
-  if (total > span) cursor = column ? box.minY : box.minX;
+  const start = column ? box.minY : box.minX;
+  const free = Math.max(0, span - total);
+  let cursor = spec.justify === 'start' ? start : spec.justify === 'end' ? start + free : start + free / 2;
 
   for (const it of parts) {
     if (column) {

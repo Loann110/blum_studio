@@ -70,28 +70,50 @@ test("photo search matches every word", async () => {
   assert.equal((JSON.parse(await listResourcesTool("photos", "teal zzznophoto")) as unknown[]).length, 0);
 });
 
-test("text overflow uses the real font and the wrap", async () => {
+test("apply_ops gives a text the height of its wrapped lines", async () => {
   const made = JSON.parse(createDesignTool("Wrap", "story")) as { id: string };
-  const title = (id: string, height: number) => ({
-    id, name: id, type: "text", x: 540, y: 900, width: 700, height,
-    props: { text: "Plus fort chaque jour, dans ta salle", font: "Inter", size: 96, weight: 700, color: "#111111" },
-  });
-  await applyOpsTool(made.id, [{ op: "add", item: title("fits", 380) }]);
-  let report = JSON.parse(await checkDesignTool(made.id)) as { findings: Array<{ check: string }> };
+  const reply = JSON.parse(await applyOpsTool(made.id, [{
+    op: "add",
+    item: { id: "title", name: "title", type: "text", x: 540, y: 900, width: 700, height: 110,
+      props: { text: "Plus fort chaque jour, dans ta salle", font: "Inter", size: 96, weight: 700, color: "#111111" } },
+  }])) as { texts: Record<string, string> };
+  // Three lines of 96 px at line height 1.2, measured on the real font.
+  assert.match(reply.texts.title, /^\d+x346, 3 lines$/);
+  const item = (getDesign(made.id) as unknown as { items: Array<{ height: number }> }).items[0];
+  assert.equal(item.height, 346);
+  const report = JSON.parse(await checkDesignTool(made.id)) as { findings: Array<{ check: string }> };
   assert.ok(!report.findings.some((f) => f.check === "text_overflow"), JSON.stringify(report));
-  await applyOpsTool(made.id, [{ op: "update", id: "fits", patch: { height: 110 } }]);
-  report = JSON.parse(await checkDesignTool(made.id)) as { findings: Array<{ check: string }> };
-  assert.ok(report.findings.some((f) => f.check === "text_overflow"), JSON.stringify(report));
 });
 
-test("short box reports overflow when the width fits", async () => {
-  const made = JSON.parse(createDesignTool("Short", "story")) as { id: string };
-  await applyOpsTool(made.id, [{
-    op: "add",
-    item: { id: "short", name: "short", type: "text", x: 540, y: 900, width: 900, height: 40, props: { text: "Hi", font: "Inter", size: 96, color: "#111111" } },
-  }]);
-  const report = JSON.parse(await checkDesignTool(made.id)) as { findings: Array<{ check: string; item: string }> };
-  assert.ok(report.findings.some((f) => f.check === "text_overflow" && f.item === "short"), JSON.stringify(report));
+test("a box saved too short still reports overflow, on the wrap and on the height", async () => {
+  // The editor saves boxes as drawn: only apply_ops fits them.
+  const design = (width: number, height: number, text: string) => ({
+    version: 1, name: "Short", format: "story", background: { kind: "color", color: "#ffffff" },
+    items: [{ id: "short", name: "short", type: "text", x: 540, y: 900, width, height,
+      props: { text, font: "Inter", size: 96, weight: 700, color: "#111111" } }],
+  });
+  const overflows = async (d: Record<string, unknown>) =>
+    (await lintMeasured(d)).findings.some((f) => f.check === "text_overflow" && f.item === "short");
+  assert.ok(!(await overflows(design(700, 380, "Plus fort chaque jour, dans ta salle"))));
+  assert.ok(await overflows(design(700, 110, "Plus fort chaque jour, dans ta salle")));
+  assert.ok(await overflows(design(900, 40, "Hi")));
+});
+
+test("ink: touching letters are found, a contact hidden under an opaque badge is not", async () => {
+  const page = (items: unknown[]) => ({ version: 1, name: "Ink", format: "story", background: { kind: "color", color: "#ffffff" }, items });
+  const shape = (id: string, x: number, size: number, kind: string, fill: string) =>
+    ({ id, name: id, type: "shape", x, y: 900, width: size, height: size, props: { shape: kind, fill } });
+  const text = (id: string, y: number, value: string) =>
+    ({ id, name: id, type: "text", x: 540, y, width: 300, height: 116, props: { text: value, font: "Inter", size: 96, weight: 700, color: "#111111", align: "center" } });
+  const checks = async (items: unknown[]) => (await lintMeasured(page(items))).findings.map((f) => `${f.check}:${f.item}`);
+  // The circle's edge runs through the digit.
+  const circle = shape("circle", 690, 300, "ellipse", "#e4572e");
+  assert.ok((await checks([circle, text("digit", 900, "7")])).includes("collision:digit"));
+  // A white badge painted between them hides that contact.
+  const badge = shape("badge", 540, 200, "rect", "#ffffff");
+  assert.ok(!(await checks([circle, badge, text("digit", 900, "7")])).includes("collision:digit"));
+  // Two texts on each other.
+  assert.ok((await checks([text("one", 900, "HELLO"), text("two", 930, "WORLD")])).includes("text_text:one"));
 });
 
 test("remote image that 404s is an image_failed error", async () => {
