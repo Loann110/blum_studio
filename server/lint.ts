@@ -4,6 +4,8 @@ import { lintDesign } from "../ui/engine/index.js";
 import { applyCase, careScore, compositionNotes } from "../ui/engine/index.js";
 import { downloadImage, resolvePublicAddresses, type ResolveFn } from "./download.js";
 import { wrapText } from "./export/measure.js";
+import { inkFindings } from "./export/ink.js";
+import type { Design } from "./store.js";
 
 type Json = Record<string, unknown>;
 type Finding = { check: string; level: string; item: string; message: string };
@@ -92,5 +94,8 @@ export async function lintMeasured(design: Json, resolve: ResolveFn = resolvePub
     if (broken[i]) kept.push({ check: "image_failed", level: "error", item: id, message: `'${id}' image failed to load: ${src} (renders empty; pick another src)` });
   });
   kept.push(...compositionNotes(design));
-  return { findings: kept, score: careScore(kept) };
+  // real inks replace the box overlaps when the browser could render the page.
+  const ink = await inkFindings(design as unknown as Design).catch(() => null);
+  const findings = ink ? [...kept.filter((f) => f.check !== "overlap" && f.check !== "covered"), ...ink] : kept;
+  return { findings, score: careScore(findings) };
 }

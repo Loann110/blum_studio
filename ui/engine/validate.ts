@@ -141,8 +141,8 @@ export function checkItem(it: Item, where: string, out: string[]): void {
     if (t.decoration !== 'none' && t.decoration !== 'underline') {
       out.push(`${where}: '${it.id}' decoration must be none|underline`);
     }
-    if (t.list !== 'none' && t.list !== 'bullet' && t.list !== 'numbered') {
-      out.push(`${where}: '${it.id}' list must be none|bullet|numbered`);
+    if (t.list !== 'none' && t.list !== 'bullet' && t.list !== 'numbered' && t.list !== 'leader') {
+      out.push(`${where}: '${it.id}' list must be none|bullet|numbered|leader`);
     }
     if (t.curve !== 'none' && t.curve !== 'up' && t.curve !== 'down') {
       out.push(`${where}: '${it.id}' curve must be none|up|down`);

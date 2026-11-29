@@ -1035,3 +1035,42 @@ describe('composition notes: all centred', () => {
     assert.deepEqual(checks(story([text('a', 300), text('b', 850), text('c', 1400), text('d', 1500, 540, 'center', { visible: false })])), []);
   });
 });
+
+describe('arrange in a region, and leader lists', () => {
+  const story = (items: Json[]): Json => ({
+    version: 1, name: 'T', format: 'story', background: { kind: 'color', color: '#ffffff' }, items,
+  });
+  const box = (id: string, height: number): Json => ({
+    id, name: id, type: 'shape', x: 540, y: 960, width: 200, height, props: { shape: 'rect', fill: '#111111' },
+  });
+  const column = (layout: Json): number[] => {
+    const d = applyOps(story([box('a', 100), box('b', 200)]), [
+      { op: 'arrange', layout: { stack: 'column', items: ['a', 'b'], ...layout } },
+    ]) as unknown as Json;
+    return (d.items as Json[]).map((it) => it.y as number);
+  };
+  const region = [100, 200, 400, 1000];
+
+  it('a column fills the region from its start, centre or end, with a gap in px', () => {
+    assert.deepEqual(column({ region, gap: 50, justify: 'start' }), [250, 450]);
+    assert.deepEqual(column({ region, gap: 50 }), [575, 775]);
+    assert.deepEqual(column({ region, gap: 50, justify: 'end' }), [900, 1100]);
+  });
+
+  it('a bad justify or region fails', () => {
+    assert.throws(() => column({ region, justify: 'middle' }), EngineError);
+    assert.throws(() => column({ region: [0, 0, 0, 100] }), EngineError);
+    assert.throws(() => column({ region: [0, 0, 100] }), EngineError);
+  });
+
+  it('a leader list validates and renders label, dotted leader and value per line', () => {
+    const menu: Json = {
+      id: 'menu', name: 'menu', type: 'text', x: 540, y: 960, width: 700, height: 100,
+      props: { text: 'espresso\t2,20 €\nlatte\t4,20 €', font: 'Inter', size: 36, color: '#111111', list: 'leader' },
+    };
+    assert.deepEqual(validateDesign(story([menu])), []);
+    const html = renderDesign(story([menu]) as never);
+    assert.ok(html.includes('<div class="bRow"><span>espresso</span><span class="bLead"></span><span>2,20 €</span></div>'));
+    assert.equal(html.split('class="bRow"').length - 1, 2);
+  });
+});

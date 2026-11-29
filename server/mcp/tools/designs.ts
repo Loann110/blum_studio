@@ -65,7 +65,9 @@ const DOCS: Record<string, string> = {
     "lock {id, locked}, group {ids (2 or more), name?}, ungroup {id}, align {ids, align: " +
     "left|center-x|right|top|center-y|bottom}, distribute {ids, align: x|y}, " +
     "arrange {layout} (one op for a whole layout: " +
-    "{stack: column|row, items: [...], align, gap: sm|md|lg, zone: safe|canvas} " +
+    "{stack: column|row, items: [...], align, gap: sm|md|lg or px, zone: safe|canvas, " +
+    "region?: [x, y, width, height] (top-left corner; the stack fills this box instead of the zone), " +
+    "justify?: start|center|end (along the stack, default center)} " +
     "or {anchors: {id: top|bottom|left|right|center}}), " +
     "set_background {background}: {kind: color, color} for a flat colour " +
     "(color needs a color), {kind: gradient, angle, stops: [{at, color}]} " +
@@ -79,7 +81,7 @@ const DOCS: Record<string, string> = {
     "Every item also takes blend (see formats). " +
     "Text patch fields: text, font, size, weight (100..900), italic, align, color, " +
     "lineHeight, letterSpacing, decoration, strikethrough, textCase, background, " +
-    "list (none|bullet|numbered), curve (none|up|down), curveAmount (0..400), " +
+    "list (none|bullet|numbered|leader: one row per line, \"label\\tvalue\" with a dotted leader, for menus and price lists), curve (none|up|down), curveAmount (0..400), " +
     "shrinkToFit, minSize, shadowColor, shadowX, shadowY, shadowBlur, " +
     "stroke, strokeWidth, gradient ({angle, stops} or {radial: true, stops}, angle like set_background, clipped to the glyphs), " +
     "hollow, haloColor, haloBlur, edge (0..100 torn edge in px, 0 = straight cut), textFill. " +

@@ -68,8 +68,9 @@ export function itemExamplesDoc(): string {
     "opacity 0..1; omitted props take their defaults. Group children use coordinates relative to the group centre. " +
     "Sizes below fit a 1080 px wide page: keep the same proportions on other page sizes (see list_formats). " +
     "Colours: #rrggbb or rgba(r,g,b,a). A shape fill is a colour string, {color} (flat) or {angle, stops} (gradient).\n" +
-    "Text sits at the TOP of its box (no vertical centring): height ~ size x lineHeight x lines; the glyphs start " +
-    "about 0.2-0.3 x size below the box top. letterSpacing also widens or eats the spaces: strong negative tracking " +
+    "Text is centred in its box, so y is the centre of the visible text. After each apply_ops the box height " +
+    "takes the measured text height (real fonts, wrapped at your width) and the reply gives each text's measured " +
+    "size: set width and y, never compute the height. letterSpacing also widens or eats the spaces: strong negative tracking " +
     "makes words collide, use a condensed font instead. Width/height are the unrotated size: a box turned by angle a " +
     "covers about w*cos(a) + h*sin(a). After each batch, preview and check_design (it reports wrapped text that overflows).\n" +
     lines.join("\n")

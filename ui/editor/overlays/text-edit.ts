@@ -23,7 +23,8 @@ export function startTextEdit(id: string): void {
   const rendered = document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
   const angle = Number(it.angle ?? 0);
   if (rendered && angle === 0) {
-    const r = rendered.getBoundingClientRect();
+    // The text block, centred in its box: the box itself may be taller than the text.
+    const r = (rendered.querySelector<HTMLElement>('.bText > div') ?? rendered).getBoundingClientRect();
     const o = overlay.getBoundingClientRect();
     area.style.left = `${r.left - o.left}px`;
     area.style.top = `${r.top - o.top}px`;

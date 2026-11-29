@@ -147,15 +147,15 @@ tool.
 | `histories.ts` | Undo and redo on disk, shared by HTTP and MCP. |
 | `usage.ts` | Per-design agent usage estimate (calls, tokens, time, dollars), one sidecar in `designs/.usage/`, recorded by every MCP call. |
 | `resources.ts` | Fonts, stickers, photos and masks, for both APIs. |
-| `lint.ts` | The engine's design check, with text overflow measured on the real fonts. |
+| `lint.ts` | The engine's design check, with text overflow measured on the real fonts and overlaps judged on the painted pixels. |
 | `sessions.ts` | Create-page sessions, stored in `designs/.sessions/`. |
 | `stock.ts` | Stock photo keys (Pexels/Pixabay, in the user's `.env` next to the designs folder), search and stock-id resolution. |
 | `routes/` | HTTP endpoints: designs, ops, media, export, resources, agents, stock, and `console/` for agent runs. |
 | `mcp/main.ts` | The MCP server and its tool table. |
 | `mcp/trust.ts` | Argument checks shared by every tool: ids, paths, sticker refs. |
-| `mcp/tools/` | Tool implementations, one file per group (`vector.ts` is the `draw_svg` workshop). |
+| `mcp/tools/` | Tool implementations, one file per group (`vector.ts` is the `draw_svg` workshop; `fit.ts` sets each text box touched by `apply_ops` to its measured height). |
 | `mcp/compact.ts`, `mcp/item-examples.ts` | Short text replies; one valid example per item type. |
-| `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG, PDF, text measurement, background removal, request guard. |
+| `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG, PDF, text measurement, ink inspection (`ink.ts`: each item's painted pixels, for `check_design`), background removal, request guard. |
 | `agents/` | Detecting and connecting AI agents (Claude Code, Codex, Muse, Claude Desktop, Cursor), and running Claude Code for the Create page. |
 | `node.d.ts` | Minimal Node type declarations, so the server builds without `@types/node`. |
 | `test/` | The server suite (`node:test`), one file per route group and MCP group, plus `i18n` (resources stay English), `csrf` (cross-site write guard), `mcp-templates` (examples refuse MCP writes), `mcp-errors` (one error shape, friendly messages) and `concurrency` (independent writers keep every item). |

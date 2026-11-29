@@ -49,8 +49,8 @@ export function applyTextField(
         }
         t.textCase = s;
       } else if (key === 'list') {
-        if (s !== 'none' && s !== 'bullet' && s !== 'numbered') {
-          fail('list must be none|bullet|numbered');
+        if (s !== 'none' && s !== 'bullet' && s !== 'numbered' && s !== 'leader') {
+          fail('list must be none|bullet|numbered|leader');
         }
         t.list = s;
       } else if (key === 'curve') {

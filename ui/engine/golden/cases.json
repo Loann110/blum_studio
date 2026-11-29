@@ -4043,7 +4043,7 @@
    "score": 100
   },
   "result": {
-   "error": "update 't1': list must be none|bullet|numbered"
+   "error": "update 't1': list must be none|bullet|numbered|leader"
   }
  },
  {
@@ -37156,14 +37156,14 @@
   },
   "ops": [],
   "validate": [
-   "item: 't' list must be none|bullet|numbered"
+   "item: 't' list must be none|bullet|numbered|leader"
   ],
   "lint": {
    "findings": [],
    "score": 100
   },
   "result": {
-   "error": "item: 't' list must be none|bullet|numbered"
+   "error": "item: 't' list must be none|bullet|numbered|leader"
   }
  },
  {

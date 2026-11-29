@@ -118,7 +118,7 @@ function contains(item: Item, x: number, y: number): boolean {
   return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
 }
 
-// Where the letters really are: text sits at the top of its box, aligned
+// Where the letters really are: text is centred in its box vertically, aligned
 // left, centre or right, so a wide or tall box is mostly empty. Rotated text
 // keeps the whole box (estimate only: the server measures real fonts).
 function inkBox(it: Item): { minX: number; maxX: number; minY: number; maxY: number } {
@@ -131,7 +131,8 @@ function inkBox(it: Item): { minX: number; maxX: number; minY: number; maxY: num
   let minX = box.minX;
   if (t.align === 'center') minX = box.minX + (it.width - width) / 2;
   else if (t.align === 'right') minX = box.maxX - width;
-  return { minX, maxX: minX + width, minY: box.minY, maxY: box.minY + height };
+  const minY = (box.minY + box.maxY - height) / 2;
+  return { minX, maxX: minX + width, minY, maxY: minY + height };
 }
 
 // Colours under the letters' centre and inner corners: the topmost filled

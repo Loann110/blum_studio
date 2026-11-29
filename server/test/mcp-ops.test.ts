@@ -34,7 +34,10 @@ test("batch applies and failed batch changes nothing", async () => {
     { op: "add", item: text("b") },
     { op: "update", id: "a", patch: { x: 100 } },
   ]));
-  assert.deepEqual(out, { ok: true, ids: ["a", "b"] });
+  assert.deepEqual(out.ids, ["a", "b"]);
+  // Each touched text reports its measured size; one line of 96 px at line height 1.2.
+  assert.deepEqual(Object.keys(out.texts as object), ["a", "b"]);
+  assert.match((out.texts as Record<string, string>).a, /^\d+x116, 1 line$/);
   assert.ok(err(await applyOpsTool(made.id, [])).includes("non-empty list"));
   assert.ok(err(await applyOpsTool(made.id, [{ no: "op" }])).includes("ops[0]"));
   assert.ok(err(await applyOpsTool(made.id, [{ op: "update", id: "ghost", patch: { x: 1 } }])).includes("nothing was applied"));
