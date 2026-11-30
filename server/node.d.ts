@@ -120,6 +120,10 @@ declare module "node:os" {
   export function platform(): string;
 }
 
+declare module "node:url" {
+  export function pathToFileURL(p: string): URL;
+}
+
 declare module "node:crypto" {
   export function randomBytes(n: number): Buffer;
 }
