@@ -4,13 +4,10 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Page } from "playwright-core";
+import { fileUrl } from "./png.js";
 import { getOrLaunchBrowser } from "./browser.js";
 import { guardRenderPage } from "./guard.js";
 import { fontsDir, renderFontsCss } from "../paths.js";
-
-function fileUrl(p: string): string {
-  return "file:///" + p.replace(/\\/g, "/");
-}
 
 let page: Page | null = null;
 let ready: Promise<Page> | null = null;

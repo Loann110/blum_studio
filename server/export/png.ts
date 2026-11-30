@@ -3,14 +3,16 @@
 // uses, so the editor, the gallery and the PNG show the same pixels.
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { pageOf } from "../../ui/engine/index.js";
 import { getOrLaunchBrowser } from "./browser.js";
 import { guardRenderPage } from "./guard.js";
 import { assetsDir, designsDir, fontsDir, mediaDir, renderBundle, renderCss, renderFontsCss } from "../paths.js";
 import { designPath, getDesign, tmpFile, type Design } from "../store.js";
 
+// file:///C:/x on Windows and file:///tmp/x on Linux: "file:///" + path gave four slashes there.
 export function fileUrl(p: string): string {
-  return "file:///" + path.resolve(p).replace(/\\/g, "/");
+  return pathToFileURL(path.resolve(p)).href;
 }
 
 export function fontsCssFileUrls(): string {
