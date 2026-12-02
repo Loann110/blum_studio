@@ -44,7 +44,7 @@
 <br>
 
 <p align="center">
-  <img src="docs/showcase.jpg" width="100%" alt="Ten designs made with Blum Studio: a sneaker drop, a bakery menu, a jazz poster, a launch banner, a retreat story, a sale story, a restaurant post, a property listing, a wedding invitation and a pottery flyer">
+  <img src="docs/showcase.jpg" width="100%" alt="Twelve designs made with Blum Studio: a sneaker drop, a bakery menu, two CVs, a launch banner, a retreat story, a jazz poster, a sale story, a restaurant post, a property listing, a wedding invitation and a pottery flyer">
   <br>
   <sub>The twelve examples that ship with Blum Studio. Every one is an editable file you can open, change and export.</sub>
 </p>
@@ -102,7 +102,7 @@ Blum Studio is not an app you have to learn: it is a set of tools your agent cal
 </table>
 
 <p align="center">
-  <img src="docs/app-designs.jpg" width="100%" alt="The Designs gallery showing the ten example designs">
+  <img src="docs/app-designs.jpg" width="100%" alt="The Designs gallery showing the twelve example designs">
   <br>
   <sub>The gallery refreshes live while an agent works.</sub>
 </p>
@@ -165,7 +165,7 @@ The MCP server gives an agent what a designer needs: a way to look at its work, 
 | `get_design`, `list_designs`, `delete_draft` | Read and manage designs. |
 | `preview`, `preview_board` | Look at the result, or zoom into a region. |
 | `check_design`, `polish_score` | Find contrast, overflow and layout problems. |
-| `list_resources`, `import_image` | Fonts, stickers, photos; import an image and cut out its subject. |
+| `list_resources`, `import_image` | Fonts, stickers, photos and [stock images](#stock-photos); import an image and cut out its subject. |
 | `draw_svg` | **SVG workshop**: draw an icon or a custom shape as an editable vector, checked against a strict allowlist, and get a preview back in the same call. |
 | `export_png`, `export_pdf` | Export at the page's real size. |
 
@@ -179,12 +179,12 @@ Requires **Node.js 20 or newer**. Nothing else: no Python, no compiler, no accou
 npx blum-studio
 ```
 
-This starts the studio at `http://127.0.0.1:8092/` and opens it in your browser. Your designs live in `~/BlumStudio/designs/`, and Chromium for exports downloads on first launch (one-time, about 170 MB). Set `BLUM_PORT` to use another port, `BLUM_DESIGNS` to move your designs, and `BLUM_NO_OPEN=1` to skip opening the browser. Stock photo keys (Pexels, Pixabay) go in a `.env` file next to your designs folder (the repo root for a clone, `~/BlumStudio/.env` for an install): copy `.env.example`, or paste them in Settings, which writes that file for you. It is never committed.
+This starts the studio at `http://127.0.0.1:8092/` and opens it in your browser. Your designs live in `~/BlumStudio/designs/`, and Chromium for exports downloads on first launch (one-time, about 170 MB). Set `BLUM_PORT` to use another port, `BLUM_DESIGNS` to move your designs, and `BLUM_NO_OPEN=1` to skip opening the browser.
 
 From sources, for development:
 
 ```sh
-git clone https://github.com/Loann110/blum_studio && cd blum-studio
+git clone https://github.com/Loann110/blum_studio && cd blum_studio
 npm run setup     # install and build (Chromium downloads on first launch or export)
 npm start         # open http://127.0.0.1:8092/
 npm run connect   # optional: register the MCP server in Claude Code and Claude Desktop
@@ -194,6 +194,20 @@ Then connect your agent from the **Settings** page, or see [Works with any agent
 
 To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
+## Stock photos
+
+Agents can search three image services, each with a free key. Paste a key in **Settings > Stock photos**. A service without a key is simply not searched.
+
+| Service | Where the key comes from | Images |
+|---|---|---|
+| [Blum Assets](https://assets.blummaker.com) | [assets.blummaker.com/account](https://assets.blummaker.com/account): sign in with Google and make one | Photos, textures, icons and artwork under open licences. Some ask for a credit line. |
+| Pexels | [pexels.com/api](https://www.pexels.com/api/) | Photos, no attribution needed |
+| Pixabay | [pixabay.com/api/docs](https://pixabay.com/api/docs/) | Photos, no attribution needed |
+
+`list_resources('photos', 'coffee')` returns the matches of every service that has a key, Blum Assets first, as `blum:<id>`, `pexels:<id>` and `pixabay:<id>`. `import_image` stores the one the agent picks in the design's media, with its credit next to the file. When the licence asks for a credit line, `import_image` returns it so the agent can print it on the design.
+
+Settings writes the keys to a `.env` file next to your designs folder (the repo root for a clone, `~/BlumStudio/.env` for an install). You can also copy `.env.example` and fill it in. That file is never committed, and a key never leaves the server. To use your own instance of Blum Assets, add its address to the same file: `BLUM_ASSETS_URL=http://localhost:5173`.
+
 ## Status
 
 > [!IMPORTANT]
@@ -201,12 +215,13 @@ To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md
 > - Every MCP agent can design through Blum. The in-app Create page launches Claude Code for now, because it is the only CLI that can be limited to the Blum tools from the command line.
 > - It runs on your machine and listens on `127.0.0.1` only. It is not built to be exposed on a network.
 
-**Photos.** The example designs and the photo catalogue use images hosted on [Unsplash](https://unsplash.com), so they need a connection the first time they load.
+**Photos.** The example designs and the photo catalogue use images hosted on [Unsplash](https://unsplash.com), so they need a connection the first time they load. Searching and importing [stock images](#stock-photos) needs one too. Everything else works offline.
 
 ## Roadmap
 
 **v0.0.1: first public release**
 - The visual editor, the MCP server (20 tools), PNG and print-ready PDF export, and twelve example designs.
+- **Stock photos for agents:** Blum Assets, Pexels and Pixabay, each with a free key set in Settings.
 - **SVG workshop:** a `draw_svg` tool that lets an agent draw exactly what is missing (an icon, a custom shape, a simple logo) and see the result in the same call. SVG is checked against a strict allowlist, and fills use plain hex or rgba colours.
 - Published on npm: `npx blum-studio` starts the studio, `npx blum-studio mcp` runs the MCP server. Designs live in `~/BlumStudio/designs/`, and Chromium downloads on first launch or export.
 

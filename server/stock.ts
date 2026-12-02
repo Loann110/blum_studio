@@ -1,13 +1,15 @@
-// Stock photos: Pexels and Pixabay keys, search, and stock-id resolution.
+// Stock photos: the keys of Blum Assets, Pexels and Pixabay, search, and
+// stock-id resolution. Blum Assets itself is in blum-assets.ts.
 // Keys live in the user's .env (see envFile) and never leave the server: the
 // HTTP API reports only which services have one, never the value.
 import fs from "node:fs";
 import path from "node:path";
+import { blumAccess, blumResolver, blumSearch, isBlumRef, resolveBlumAsset } from "./blum-assets.js";
 import { downloadImage, type ResolveFn } from "./download.js";
 import { designsDir, envFile } from "./paths.js";
 import { withDesignLock } from "./store.js";
 
-export const STOCK_SERVICES = ["pexels", "pixabay"] as const;
+export const STOCK_SERVICES = ["blum", "pexels", "pixabay"] as const;
 export type StockService = (typeof STOCK_SERVICES)[number];
 
 // A key the service refused: shown as "invalid key", not a network error.
@@ -16,6 +18,7 @@ export class InvalidStockKey extends Error {}
 export interface StockPhoto {
   id: string;
   description: string;
+  type?: string; // Blum Assets only: photograph, icon, artwork, texture...
   width: number;
   height: number;
   color?: string;
@@ -28,11 +31,13 @@ export interface ResolvedStock {
   url: string;
   photographer: string;
   page: string;
+  license?: string;
+  attribution?: string; // the line to print when the licence asks for one
 }
 
 /* ---- keys ---- */
 
-const ENV_NAMES: Record<StockService, string> = { pexels: "PEXELS_API_KEY", pixabay: "PIXABAY_API_KEY" };
+const ENV_NAMES: Record<StockService, string> = { blum: "BLUM_ASSETS_API_KEY", pexels: "PEXELS_API_KEY", pixabay: "PIXABAY_API_KEY" };
 
 // Keys are one token of letters, digits, - or _: anything else (a newline, a
 // quote, "=") could write extra lines into .env, so it is refused.
@@ -43,6 +48,7 @@ export function isValidStockKey(key: string): boolean {
 // .env is loaded at start (loadDotEnv) and kept in step on every save.
 export function readKeys(): Record<StockService, string> {
   return {
+    blum: (process.env.BLUM_ASSETS_API_KEY ?? "").trim(),
     pexels: (process.env.PEXELS_API_KEY ?? "").trim(),
     pixabay: (process.env.PIXABAY_API_KEY ?? "").trim(),
   };
@@ -50,7 +56,7 @@ export function readKeys(): Record<StockService, string> {
 
 export function stockStatus(): Record<StockService, boolean> {
   const keys = readKeys();
-  return { pexels: Boolean(keys.pexels), pixabay: Boolean(keys.pixabay) };
+  return { blum: Boolean(keys.blum), pexels: Boolean(keys.pexels), pixabay: Boolean(keys.pixabay) };
 }
 
 // Writes the key into the user's .env (other lines kept), then into this
@@ -169,6 +175,11 @@ export async function searchStockPhotos(query: string): Promise<StockSearchResul
       notes.push(`${service} unavailable: ${(e as Error).message}`);
     }
   };
+  // The Blum Labs library first.
+  await tryService("blum", async () => {
+    const access = blumAccess();
+    return access ? blumSearch(access, query, 10) : [];
+  });
   if (keys.pexels) await tryService("pexels", () => pexelsSearch(keys.pexels, query, 10));
   if (keys.pixabay) await tryService("pixabay", () => pixabaySearch(keys.pixabay, query, 10));
   return { rows, notes };
@@ -177,7 +188,8 @@ export async function searchStockPhotos(query: string): Promise<StockSearchResul
 // One tiny search proves the key: 401/403 mean it is wrong.
 export async function probeStock(service: StockService, key: string): Promise<string> {
   try {
-    if (service === "pexels") await pexelsSearch(key, "a", 1);
+    if (service === "blum") await blumSearch(blumAccess(key)!, "a", 1);
+    else if (service === "pexels") await pexelsSearch(key, "a", 1);
     else await pixabaySearch(key, "a", 3); // Pixabay's per_page minimum is 3
     return "connected";
   } catch (e) {
@@ -191,10 +203,11 @@ export async function probeStock(service: StockService, key: string): Promise<st
 const STOCK_REF = /^(pexels|pixabay):(\d+)$/;
 
 export function isStockRef(source: string): boolean {
-  return STOCK_REF.test(source);
+  return STOCK_REF.test(source) || isBlumRef(source);
 }
 
 export async function resolveStockPhoto(ref: string): Promise<ResolvedStock> {
+  if (isBlumRef(ref)) return resolveBlumAsset(ref);
   const m = STOCK_REF.exec(ref);
   if (!m) throw new Error(`not a stock photo id: '${ref}'`);
   const service = m[1] as StockService;
@@ -243,5 +256,5 @@ export function setStockImageResolver(resolve: ResolveFn | undefined): void {
 }
 
 export function downloadStockImage(url: string): Promise<Buffer> {
-  return downloadImage(url, imageResolve);
+  return downloadImage(url, imageResolve ?? blumResolver(url));
 }

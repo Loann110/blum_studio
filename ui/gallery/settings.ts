@@ -195,7 +195,7 @@ async function readDetail(res: Response): Promise<string> {
 
 /* ---- stock photos ---- */
 
-const STOCK_SERVICES = ['pexels', 'pixabay'] as const;
+const STOCK_SERVICES = ['blum', 'pexels', 'pixabay'] as const;
 
 function stockStateEl(service: string): HTMLElement | null {
   return document.querySelector(`.stock-card[data-service="${service}"] .stock-state`);
@@ -213,17 +213,17 @@ function setStockState(service: string, text: string): void {
   const remove = card?.querySelector<HTMLButtonElement>('.stock-remove');
   if (!input || !save || !remove) return;
   const saved = text === 'Connected' || text === 'Key saved' || text === 'Invalid key';
-  input.placeholder = saved ? 'Key saved · paste to replace' : `${service === 'pexels' ? 'Pexels' : 'Pixabay'} API key`;
+  input.placeholder = saved ? 'Key saved · paste to replace' : `${card?.querySelector('.stock-name')?.textContent ?? ''} API key`;
   remove.disabled = !saved;
   save.disabled = !input.value.trim();
 }
 
 async function loadStock(): Promise<void> {
-  let status: { pexels: boolean; pixabay: boolean };
+  let status: Record<(typeof STOCK_SERVICES)[number], boolean>;
   try {
     const res = await fetch('/api/stock');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    status = (await res.json()) as { pexels: boolean; pixabay: boolean };
+    status = (await res.json()) as typeof status;
   } catch {
     return; // a saved key still works; the fields stay editable
   }
@@ -259,7 +259,7 @@ async function runStock(service: string, key: string, button: HTMLButtonElement)
 
 for (const card of Array.from(document.querySelectorAll<HTMLElement>('.stock-card'))) {
   const service = card.dataset.service;
-  if (service !== 'pexels' && service !== 'pixabay') continue;
+  if (!service) continue;
   const input = card.querySelector<HTMLInputElement>('.stock-key');
   const save = card.querySelector<HTMLButtonElement>('.stock-save');
   const remove = card.querySelector<HTMLButtonElement>('.stock-remove');

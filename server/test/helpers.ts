@@ -15,6 +15,8 @@ export function useTempDesigns(tag: string): string {
   delete process.env.PIXABAY_API_KEY;
   delete process.env.PEXELS_API_BASE;
   delete process.env.PIXABAY_API_BASE;
+  delete process.env.BLUM_ASSETS_URL;
+  delete process.env.BLUM_ASSETS_API_KEY;
   return dir;
 }
 

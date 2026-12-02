@@ -20,6 +20,7 @@ type Mode = "ok" | "invalid" | "error";
 
 interface FakeStock {
   base: string;
+  blumKeys: string[]; // the Authorization header of each Blum Assets call
   close(): Promise<void>;
 }
 
@@ -28,6 +29,7 @@ interface FakeStock {
 function startFakeStock(pexels: Mode, pixabay: Mode = "ok"): Promise<FakeStock> {
   return new Promise((resolve) => {
     let port = 0;
+    const blumKeys: string[] = [];
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://x");
       const host = `http://127.0.0.1:${port}`;
@@ -38,6 +40,33 @@ function startFakeStock(pexels: Mode, pixabay: Mode = "ok"): Promise<FakeStock> 
       if (url.pathname === "/img.png") {
         res.writeHead(200, { "content-type": "image/png" });
         res.end(tinyPng());
+        return;
+      }
+      // Blum Assets: one key is refused; search, one image, and its download that redirects to the file.
+      if (url.pathname.startsWith("/api/v1/")) {
+        blumKeys.push(String(req.headers.authorization ?? ""));
+        if (req.headers.authorization === "Bearer blum_replaced_key") return json(401, { error: { code: "bad_api_key" } });
+      }
+      if (url.pathname === "/api/v1/search") {
+        return json(200, { results: [{ id: "ast_tree1", title: "Trees against a cloudy sky", type: "photograph", size: [1600, 1067], colors: ["#335577"], license: "CC-BY-4.0", thumbnail: `${host}/files/thumbs/ast_tree1.webp` }] });
+      }
+      if (url.pathname === "/api/v1/assets/ast_tree1") {
+        return json(200, {
+          id: "ast_tree1",
+          author: "T. Author",
+          license: "CC-BY-4.0",
+          license_info: { attribution_required: true, attribution: "Trees by T. Author, CC BY 4.0", source: { url: "https://commons.example/tree" } },
+        });
+      }
+      if (url.pathname === "/api/v1/assets/ast_away") return json(200, { id: "ast_away", license: "CC0-1.0", license_info: {} });
+      if (url.pathname === "/api/v1/assets/ast_tree1/download" && url.searchParams.get("size") === "original") {
+        res.writeHead(302, { location: `${host}/img.png` });
+        res.end();
+        return;
+      }
+      if (url.pathname === "/api/v1/assets/ast_away/download") {
+        res.writeHead(302, { location: "http://127.0.0.2/img.png" }); // another private host
+        res.end();
         return;
       }
       if (url.pathname === "/v1/search") {
@@ -64,7 +93,7 @@ function startFakeStock(pexels: Mode, pixabay: Mode = "ok"): Promise<FakeStock> 
       const addr = server.address();
       if (addr && typeof addr === "object") {
         port = (addr as { port: number }).port;
-        resolve({ base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((r) => server.close(() => r())) });
+        resolve({ base: `http://127.0.0.1:${port}`, blumKeys, close: () => new Promise<void>((r) => server.close(() => r())) });
       } else {
         setTimeout(ready, 25);
       }
@@ -78,7 +107,7 @@ test("keys are stored but never returned; status reports true/false", async () =
   process.env.PEXELS_API_BASE = `${fake.base}/v1`;
   const c = await liveServer();
   try {
-    assert.deepEqual((await c.get("/api/stock")).json(), { pexels: false, pixabay: false });
+    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: false, pixabay: false });
 
     const key = "sekrit-pexels-123";
     const saved = await c.post("/api/stock", { service: "pexels", key });
@@ -88,13 +117,13 @@ test("keys are stored but never returned; status reports true/false", async () =
     assert.ok(!saved.text.includes(key), "the key must never appear in an API answer");
     assert.ok(!JSON.stringify(body).includes(key));
 
-    assert.deepEqual((await c.get("/api/stock")).json(), { pexels: true, pixabay: false });
+    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: true, pixabay: false });
     assert.ok(!(await c.get("/api/stock")).text.includes(key));
 
     const removed = (await c.post("/api/stock", { service: "pexels", key: "" })).json() as { status: string; pexels: boolean };
     assert.equal(removed.status, "not set");
     assert.equal(removed.pexels, false);
-    assert.deepEqual((await c.get("/api/stock")).json(), { pexels: false, pixabay: false });
+    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: false, pixabay: false });
   } finally {
     await c.close();
     await fake.close();
@@ -161,4 +190,94 @@ test("import_image with an invalid key says invalid key", async () => {
     delete process.env.PEXELS_API_KEY;
     delete process.env.PEXELS_API_BASE;
   }
+});
+
+test("Blum Assets joins the photo search when its address is set", async () => {
+  const fake = await startFakeStock("ok");
+  process.env.BLUM_ASSETS_URL = fake.base;
+  try {
+    const reply = JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>;
+    const row = reply.find((r) => r.id === "blum:ast_tree1");
+    assert.deepEqual(
+      { type: row?.type, width: row?.width, page: row?.page },
+      { type: "photograph", width: 1600, page: `${fake.base}/assets/ast_tree1` },
+      JSON.stringify(reply),
+    );
+
+    process.env.BLUM_ASSETS_URL = "ftp://nowhere";
+    const bad = JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>;
+    assert.ok(bad.some((r) => String(r.note ?? "").includes("blum unavailable: BLUM_ASSETS_URL must start with http")), JSON.stringify(bad));
+  } finally {
+    await fake.close();
+    delete process.env.BLUM_ASSETS_URL;
+  }
+});
+
+test("import_image of blum:<id> reaches the user's own Blum Assets on this machine, and no other private host", async () => {
+  const fake = await startFakeStock("ok");
+  process.env.BLUM_ASSETS_URL = fake.base;
+  const made = JSON.parse(createDesignTool("Blum import", "story")) as { id: string };
+  try {
+    // No injected resolver: the real guard runs, and lets through the configured host only.
+    const got = JSON.parse(await importImageTool(made.id, "blum:ast_tree1", "hero")) as { src: string; path: string; attribution: string };
+    assert.ok(got.src.startsWith("media/") && got.src.endsWith(".png"));
+    assert.equal(got.attribution, "Trees by T. Author, CC BY 4.0");
+    const credit = JSON.parse(fs.readFileSync(`${got.path}.credit.json`, "utf-8")) as Record<string, string>;
+    assert.deepEqual(credit, { photographer: "T. Author", page: "https://commons.example/tree", license: "CC-BY-4.0", attribution: "Trees by T. Author, CC BY 4.0" });
+
+    assert.ok(err(await importImageTool(made.id, "blum:ast_away", "hero")).includes("refused: private address 127.0.0.2"));
+    assert.ok(err(await importImageTool(made.id, "blum:ast_none", "hero")).includes("image not found"));
+    // A plain URL to the same host keeps the guard: the exception is for blum:<id> only.
+    assert.ok(err(await importImageTool(made.id, `${fake.base}/img.png`, "hero")).includes("refused: private address"));
+
+    delete process.env.BLUM_ASSETS_URL;
+    assert.ok(err(await importImageTool(made.id, "blum:ast_tree1", "hero")).includes("Blum Assets key is not set"));
+  } finally {
+    await fake.close();
+    delete process.env.BLUM_ASSETS_URL;
+  }
+});
+
+test("Blum Assets takes the key of an account like the other services, and says when it is refused", async () => {
+  const fake = await startFakeStock("ok");
+  process.env.BLUM_ASSETS_URL = fake.base; // the test's instance stands in for assets.blummaker.com
+  const c = await liveServer();
+  const made = JSON.parse(createDesignTool("Blum key", "story")) as { id: string };
+  try {
+    const key = "blum_0123456789abcdef";
+    const saved = (await c.post("/api/stock", { service: "blum", key })).json() as { status: string; blum: boolean };
+    assert.equal(saved.status, "connected");
+    assert.equal(saved.blum, true);
+    assert.equal(fake.blumKeys[fake.blumKeys.length - 1], `Bearer ${key}`);
+    assert.ok(!(await c.get("/api/stock")).text.includes(key), "the key must never appear in an API answer");
+
+    // Every call carries it: the search, the image, and the download that gives the file's address.
+    fake.blumKeys.length = 0;
+    const rows = JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>;
+    assert.equal(rows.find((r) => r.id === "blum:ast_tree1")?.url, `${fake.base}/files/thumbs/ast_tree1.webp`);
+    const got = JSON.parse(await importImageTool(made.id, "blum:ast_tree1", "hero")) as { src: string };
+    assert.ok(got.src.startsWith("media/"));
+    assert.deepEqual(fake.blumKeys, [`Bearer ${key}`, `Bearer ${key}`, `Bearer ${key}`]);
+
+    const refused = (await c.post("/api/stock", { service: "blum", key: "blum_replaced_key" })).json() as { status: string };
+    assert.equal(refused.status, "invalid key");
+    const note = (JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>).find((r) => typeof r.note === "string");
+    assert.ok(String(note?.note).includes("blum unavailable: invalid key"), JSON.stringify(note));
+    assert.ok(err(await importImageTool(made.id, "blum:ast_tree1", "hero")).includes("invalid key"));
+
+    await c.post("/api/stock", { service: "blum", key: "" });
+    assert.equal(process.env.BLUM_ASSETS_API_KEY, undefined);
+  } finally {
+    await c.close();
+    await fake.close();
+    delete process.env.BLUM_ASSETS_URL;
+    delete process.env.BLUM_ASSETS_API_KEY;
+  }
+});
+
+test("without a key or an address, Blum Assets is simply not searched, and its ids say what is missing", async () => {
+  const made = JSON.parse(createDesignTool("No blum", "story")) as { id: string };
+  const rows = JSON.parse(await listResourcesTool("photos", "floral")) as Array<Record<string, unknown>>;
+  assert.ok(!rows.some((r) => typeof r.note === "string" && String(r.note).includes("blum")), JSON.stringify(rows.slice(-2)));
+  assert.ok(err(await importImageTool(made.id, "blum:ast_tree1", "hero")).includes("Blum Assets key is not set (add it in Settings)"));
 });

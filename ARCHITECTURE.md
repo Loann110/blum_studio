@@ -149,7 +149,8 @@ tool.
 | `resources.ts` | Fonts, stickers, photos and masks, for both APIs. |
 | `lint.ts` | The engine's design check, with text overflow measured on the real fonts and overlaps judged on the painted pixels. |
 | `sessions.ts` | Create-page sessions, stored in `designs/.sessions/`. |
-| `stock.ts` | Stock photo keys (Pexels/Pixabay, in the user's `.env` next to the designs folder), search and stock-id resolution. |
+| `stock.ts` | Stock photo keys (Blum Assets, Pexels, Pixabay, in the user's `.env` next to the designs folder), search and stock-id resolution. |
+| `blum-assets.ts` | Blum Assets, the Blum Labs image library, with the API key of an account (`BLUM_ASSETS_API_KEY`): search, `blum:<id>` resolution with licence and credit line. `BLUM_ASSETS_URL` points at another instance; its host is then the one exception to the download guard. |
 | `routes/` | HTTP endpoints: designs, ops, media, export, resources, agents, stock, and `console/` for agent runs. |
 | `mcp/main.ts` | The MCP server and its tool table. |
 | `mcp/trust.ts` | Argument checks shared by every tool: ids, paths, sticker refs. |

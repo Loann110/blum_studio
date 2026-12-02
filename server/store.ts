@@ -383,6 +383,8 @@ export function designMtimeMs(id: string): number {
 export interface MediaCredit {
   photographer: string;
   page: string;
+  license?: string;
+  attribution?: string;
 }
 
 export function importImage(id: string, data: Buffer, filename: string, credit?: MediaCredit): Promise<{ src: string; path: string }> {

@@ -1,7 +1,7 @@
 // Media: store a local file or URL as design media, returns its src.
 import fs from "node:fs";
 import { removeBackground } from "../../export/cutout.js";
-import { designPath, downloadImage, importImage, UnknownDesign } from "../../store.js";
+import { designPath, downloadImage, importImage, UnknownDesign, type MediaCredit } from "../../store.js";
 import { downloadStockImage, isStockRef, resolveStockPhoto, type ResolvedStock } from "../../stock.js";
 import { badDesignId, refuseTemplate, toolError } from "../trust.js";
 
@@ -16,7 +16,7 @@ export async function importImageTool(
   const refused = refuseTemplate(id);
   if (refused) return refused;
   if (typeof source !== "string" || !source.trim()) {
-    return toolError("source must be a stock id (pexels:<id> / pixabay:<id>), an http(s) URL or a local file path");
+    return toolError("source must be a stock id (blum:<id> / pexels:<id> / pixabay:<id>), an http(s) URL or a local file path");
   }
   if (typeof filename !== "string" || !filename.trim()) {
     return toolError("filename must be text (the media name, e.g. 'hero')");
@@ -26,7 +26,7 @@ export async function importImageTool(
   }
   let data: Buffer;
   let name: string;
-  let credit: { photographer: string; page: string } | undefined;
+  let credit: MediaCredit | undefined;
   if (isStockRef(source)) {
     let photo: ResolvedStock;
     try {
@@ -40,7 +40,7 @@ export async function importImageTool(
       return toolError(`could not download '${source}': ${(e as Error).message}`);
     }
     name = filename;
-    credit = { photographer: photo.photographer, page: photo.page };
+    credit = { photographer: photo.photographer, page: photo.page, license: photo.license, attribution: photo.attribution };
   } else if (source.startsWith("http://") || source.startsWith("https://")) {
     try {
       data = await downloadImage(source);
@@ -68,7 +68,9 @@ export async function importImageTool(
     name = `${name}-cutout`;
   }
   try {
-    return JSON.stringify(await importImage(id as string, data, name, credit));
+    const stored = await importImage(id as string, data, name, credit);
+    // A licence that asks for a credit line: the agent is told, so the line can go on the design.
+    return JSON.stringify(credit?.attribution ? { ...stored, attribution: credit.attribution } : stored);
   } catch (e) {
     if (e instanceof UnknownDesign) return toolError(`unknown design '${id}' (use list_designs to see ids)`);
     if ((e as NodeJS.ErrnoException).code) return toolError(`could not store the image: ${(e as Error).message}`);
