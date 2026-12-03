@@ -51,11 +51,11 @@ export async function createDesign(
 
 export async function getState(
   id: string,
-): Promise<{ design: Design; updated: number }> {
+): Promise<{ design: Design; updated: number; session: string | null }> {
   const got = (await (
     await call(`/api/designs/${encodeURIComponent(id)}/state`)
-  ).json()) as { design: Design; updated: number };
-  return { design: got.design, updated: got.updated };
+  ).json()) as { design: Design; updated: number; session?: string | null };
+  return { design: got.design, updated: got.updated, session: got.session ?? null };
 }
 
 export async function getMtime(id: string): Promise<number> {

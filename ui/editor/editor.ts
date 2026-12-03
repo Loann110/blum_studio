@@ -38,6 +38,9 @@ async function openDesign(id: string): Promise<void> {
   state.page = 1;
   showDoc(got.design);
   state.updated = got.updated;
+  const sessionLink = document.getElementById('session-link') as HTMLAnchorElement;
+  sessionLink.hidden = !got.session;
+  if (got.session) sessionLink.href = `/create/${got.session}`;
   state.selection = [];
   setDirty(false);
   await syncBaseline(id);

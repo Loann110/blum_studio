@@ -400,6 +400,10 @@ test("designs made outside the run are not claimed, agent ones are", async () =>
     const session = (await client.get(`/api/console/sessions/${id}`)).json() as { designIds: string[] };
     assert.ok(!session.designIds.includes(outsider.id), "a manual design stays out");
     assert.ok(session.designIds.includes(agentMade), "the agent design is attached");
+    // The editor reads the session from the design's state to link back to it.
+    const stateOf = async (design: string) => ((await client.get(`/api/designs/${design}/state`)).json() as { session: string | null }).session;
+    assert.equal(await stateOf(agentMade), id);
+    assert.equal(await stateOf(outsider.id), null);
     await client.raw(`/api/console/sessions/${id}/stop`, {
       method: "POST",
       headers: headers(client),

@@ -29,7 +29,7 @@ export function buildChrome(): { canvasScroll: HTMLElement; contextbar: HTMLElem
   top.className = 'topbar';
   const brand = document.createElement('div');
   brand.className = 'brand';
-  brand.innerHTML = '<a class="back-link" href="/designs" title="Back to the designs" aria-label="Designs"><img src="/assets/brand/logo.svg" alt="" width="22" height="22" /><span class="label">Designs</span></a>';
+  brand.innerHTML = '<a class="back-link" href="/designs" title="Back to the designs" aria-label="Designs"><img src="/assets/brand/logo.svg" alt="" width="22" height="22" /><span class="label">Designs</span></a><a class="back-link" id="session-link" title="Back to the Create session of this design" aria-label="Create session" hidden><i data-lucide="message-square"></i><span class="label">Session</span></a>';
   const nameInput = document.createElement('input');
   nameInput.className = 'doc-name';
   nameInput.setAttribute('aria-label', 'Design name');

@@ -83,6 +83,10 @@
   font-weight: 500;
 }
 
+.back-link[hidden] {
+  display: none;
+}
+
 .back-link:hover {
   background: var(--bg);
 }

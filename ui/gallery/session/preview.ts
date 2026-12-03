@@ -105,6 +105,7 @@ async function paint(id: string): Promise<void> {
   if (!design || id !== current) return;
   // Safe: renderDesign escapes every design string, including agent-written text.
   previewEl.innerHTML = renderDesign(design, { assetsBase: '/assets', mediaBase: '/media' });
+  previewEl.style.setProperty('--ratio', (previewEl.firstElementChild as HTMLElement).style.aspectRatio);
 }
 
 async function refresh(force: boolean): Promise<void> {

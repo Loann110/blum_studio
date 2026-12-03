@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { fail, needDesign, readJson, sendJson } from "../http.js";
 import { historyFor, forget as forgetHistory } from "../histories.js";
 import { calibration, forgetUsage, measuredUsage, readUsage } from "../usage.js";
+import { listSessions } from "../sessions.js";
 import {
   InvalidDesign,
   UnknownDesign,
@@ -76,7 +77,9 @@ export async function deleteRoute(_req: IncomingMessage, res: ServerResponse, id
 export async function stateRoute(_req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
   try {
     const { design } = read(id);
-    sendJson(res, 200, { id, design, updated: designMtimeMs(id) });
+    // The newest Create session that made this design: the editor links back to it.
+    const session = listSessions().find((s) => s.designIds.includes(id))?.id ?? null;
+    sendJson(res, 200, { id, design, updated: designMtimeMs(id), session });
   } catch (e: unknown) {
     const err = e as { status: number; detail: string };
     fail(res, err.status, err.detail);
