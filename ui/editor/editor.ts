@@ -7,7 +7,7 @@ import { createDesign, getState, listDesigns, syncBaseline } from './api.js';
 import { loadViewFlags, toast, topItems } from './state.js';
 import { canvasScroll, panelRoot, setChromeRefs, state } from './live.js';
 import { renderAll, setDirty, setSelection } from './render-loop.js';
-import { commit, reloadRemote, watchRemote } from './commits.js';
+import { commit, reloadRemote, watchRemote, showDoc } from './commits.js';
 import { setZoom } from './chrome/zoom.js';
 import { startTextEdit } from './overlays/text-edit.js';
 import { closePanel, markRail, setPanel } from './chrome/rail.js';
@@ -35,7 +35,8 @@ import { mountRulers, setRulersVisible } from './canvas/rulers.js';
 async function openDesign(id: string): Promise<void> {
   state.id = id;
   const got = await getState(id);
-  state.design = got.design;
+  state.page = 1;
+  showDoc(got.design);
   state.updated = got.updated;
   state.selection = [];
   setDirty(false);

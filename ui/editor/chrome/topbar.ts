@@ -2,6 +2,7 @@
 import { state } from '../live.js';
 import { PANELS, setPanel } from './rail.js';
 import { buildZoomPill, setZoom } from './zoom.js';
+import { buildPager } from './pager.js';
 import { renderAll } from '../render-loop.js';
 import { deleteDesignFlow, doRedo, doUndo, exportPdf, exportPng, save } from '../actions/design.js';
 import { showShortcuts } from '../overlays/shortcuts.js';
@@ -131,6 +132,7 @@ export function buildChrome(): { canvasScroll: HTMLElement; contextbar: HTMLElem
     setZoom(next);
     renderAll();
   }));
+  zone.append(buildPager());
   workspace.append(rail, panelRoot, zone);
   app.append(top, workspace);
   refreshIcons();

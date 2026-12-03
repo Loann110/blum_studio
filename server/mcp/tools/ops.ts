@@ -1,6 +1,6 @@
 // Ops: apply_ops, undo, redo. Same trust boundary as the HTTP routes,
 // plus silent-shape rejection (a batch that changes nothing must say so).
-import { applyOps } from "../../../ui/engine/index.js";
+import { applyOps, getPage, pageCount } from "../../../ui/engine/index.js";
 import { historyFor } from "../../histories.js";
 import { saveDesign } from "../../store.js";
 import { touchedIds, walkIds } from "../compact.js";
@@ -62,7 +62,12 @@ function rejectSilentShapes(ops: Op[]): string | null {
   return null;
 }
 
-export async function applyOpsTool(id: unknown, ops: unknown): Promise<string> {
+// Item ids of a page, or none when the design has no such page (yet).
+function idsOn(design: Record<string, unknown>, page: number): Set<string> {
+  return page <= pageCount(design) ? walkIds(getPage(design, page).items) : new Set<string>();
+}
+
+export async function applyOpsTool(id: unknown, ops: unknown, page: unknown = 1): Promise<string> {
   const refused = refuseTemplate(id);
   if (refused) return refused;
   const { err } = loadDesign(id);
@@ -72,25 +77,27 @@ export async function applyOpsTool(id: unknown, ops: unknown): Promise<string> {
   }
   const rejected = rejectSilentShapes(ops as Op[]);
   if (rejected) return rejected;
+  if (typeof page !== "number" || !Number.isInteger(page) || page < 1) return toolError("page must be a page number, from 1");
   return withDesignLock(id as string, async () => {
     // Re-read inside the lock: the editor may have saved since loadDesign.
     const fresh = loadDesign(id);
     if (fresh.err) return fresh.err;
-    const before = walkIds((fresh.design as Record<string, unknown>).items);
+    const before = idsOn(fresh.design as Record<string, unknown>, page);
     let updated: Record<string, unknown>;
     try {
-      updated = applyOps(fresh.design as Record<string, unknown>, ops as Op[]) as Record<string, unknown>;
+      updated = applyOps(fresh.design as Record<string, unknown>, ops as Op[], page) as Record<string, unknown>;
     } catch (e) {
       return toolError(`${(e as Error).message} (nothing was applied)`);
     }
-    const after = walkIds(updated.items);
-    const ids = touchedIds(ops as Op[], before, after);
+    const onPage = page <= pageCount(updated);
+    const ids = touchedIds(ops as Op[], before, idsOn(updated, page));
     // touched texts take their measured height; the batch's arranges then run again on the true sizes.
-    const texts = await fitTexts(updated, ids);
+    // The page shares its items with the design, so the fitted heights land in `updated`.
+    const texts = onPage ? await fitTexts(getPage(updated, page), ids) : {};
     const arranges = (ops as Op[]).filter((o) => o.op === "arrange");
     if (Object.keys(texts).length && arranges.length) {
       try {
-        updated = applyOps(updated, arranges) as Record<string, unknown>;
+        updated = applyOps(updated, arranges, page) as Record<string, unknown>;
       } catch (e) {
         return toolError(`${(e as Error).message} (nothing was applied)`);
       }
@@ -102,7 +109,11 @@ export async function applyOpsTool(id: unknown, ops: unknown): Promise<string> {
     }
     // Push the pre-change state so the first undo reverts this batch.
     historyFor(id as string).push(fresh.design as Record<string, unknown>);
-    return JSON.stringify(Object.keys(texts).length ? { ok: true, ids, texts } : { ok: true, ids });
+    const reply: Record<string, unknown> = { ok: true, ids };
+    if (Object.keys(texts).length) reply.texts = texts;
+    // A batch that added, removed or moved pages says how many the design has now.
+    if ((ops as Op[]).some((o) => ["add_page", "remove_page", "move_page"].includes(String(o.op)))) reply.pages = pageCount(updated);
+    return JSON.stringify(reply);
   });
 }
 

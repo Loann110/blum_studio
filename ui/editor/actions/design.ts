@@ -1,6 +1,7 @@
 // Editor design actions: save, undo, redo, reset, duplicate, delete, export.
 import { state } from '../live.js';
-import { adopt, commit, enqueue, selectionBeforeCommit } from '../commits.js';
+import { adopt, commit, enqueue, selectionBeforeCommit, showDoc } from '../commits.js';
+import { getPage, pageCount } from '../../engine/index.js';
 import { renderAll, setDirty, setSelection } from '../render-loop.js';
 import { applyOps, createDesign, deleteDesign, exportPdfUrl, exportUrl, renameDesign, syncBaseline, undo, redo, type Op } from '../api.js';
 import { findItem, toast, topItems, type DesignItem } from '../state.js';
@@ -11,11 +12,11 @@ export async function save(name?: string): Promise<void> {
   try {
     if (typeof name === 'string') {
       const got = await renameDesign(state.id, name);
-      state.design = got.design;
+      showDoc(got.design);
       state.updated = got.updated;
     } else {
       const got = await syncBaseline(state.id);
-      state.design = got.design;
+      showDoc(got.design);
       state.updated = got.updated;
     }
     setDirty(false);
@@ -69,13 +70,15 @@ export function resetDesign(): void {
   });
 }
 
-/** Copies the whole design into a new one and opens it. */
+/** Copies the whole design, every page of it, into a new one and opens it. */
 export async function duplicateDesign(): Promise<void> {
   try {
-    const made = await createDesign(`${state.design.name || 'Untitled'} copy`, state.design.format || 'story', state.design.width, state.design.height);
-    const items = JSON.parse(JSON.stringify(topItems(state.design))) as DesignItem[];
-    if (items.length > 0) {
-      await applyOps(made.id, items.map((item) => ({ op: 'add', item })));
+    const whole = state.doc as unknown as Record<string, unknown>;
+    const pages = pageCount(whole);
+    const made = await createDesign(`${state.design.name || 'Untitled'} copy`, state.design.format || 'story', state.design.width, state.design.height, pages);
+    for (let n = 1; n <= pages; n++) {
+      const items = JSON.parse(JSON.stringify(topItems(getPage(whole, n) as unknown as typeof state.design))) as DesignItem[];
+      if (items.length > 0) await applyOps(made.id, items.map((item) => ({ op: 'add', item })), undefined, n);
     }
     window.location.search = `?id=${encodeURIComponent(made.id)}`;
   } catch (err) {
@@ -102,8 +105,9 @@ export function deleteDesignFlow(): void {
 
 export function exportPng(): void {
   const link = document.createElement('a');
-  link.href = exportUrl(state.id);
-  link.download = `${state.id}.png`;
+  // The page shown: a design of several pages exports them one PNG at a time.
+  link.href = exportUrl(state.id, state.page);
+  link.download = pageCount(state.doc as unknown as Record<string, unknown>) > 1 ? `${state.id}-p${state.page}.png` : `${state.id}.png`;
   document.body.append(link);
   link.click();
   link.remove();

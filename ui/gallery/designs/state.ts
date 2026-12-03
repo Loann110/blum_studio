@@ -12,6 +12,7 @@ export interface Row {
   width?: number;
   height?: number;
   items: number;
+  pages?: number;
   updated: number;
   template?: boolean; // samples: read-only, never deleted
 }

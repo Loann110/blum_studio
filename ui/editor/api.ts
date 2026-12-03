@@ -38,12 +38,13 @@ export async function createDesign(
   format: string,
   width?: number,
   height?: number,
+  pages?: number,
 ): Promise<{ id: string; design: Design }> {
   return (await (
     await call('/api/designs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
-      body: JSON.stringify({ name, format, width, height }),
+      body: JSON.stringify({ name, format, width, height, pages }),
     })
   ).json()) as { id: string; design: Design };
 }
@@ -64,16 +65,18 @@ export async function getMtime(id: string): Promise<number> {
   return got.updated;
 }
 
+/** `page`: the page the batch edits (the first when omitted). The answer is the whole design. */
 export async function applyOps(
   id: string,
   ops: Op[],
   coalesce?: string,
+  page?: number,
 ): Promise<{ design: Design; updated: number }> {
   return (await (
     await call(`/api/designs/${encodeURIComponent(id)}/ops`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
-      body: JSON.stringify({ ops, coalesce }),
+      body: JSON.stringify({ ops, coalesce, page }),
     })
   ).json()) as { design: Design; updated: number };
 }
@@ -202,8 +205,8 @@ export async function importUrl(
   ).json()) as { src: string; path: string };
 }
 
-export function exportUrl(id: string): string {
-  return `/api/designs/${encodeURIComponent(id)}/png`;
+export function exportUrl(id: string, page: number): string {
+  return `/api/designs/${encodeURIComponent(id)}/png?page=${page}`;
 }
 
 export function exportPdfUrl(id: string): string {

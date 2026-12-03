@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { pageOf } from "../../ui/engine/index.js";
+import { getPage, pageCount, pageOf } from "../../ui/engine/index.js";
 import { getOrLaunchBrowser } from "./browser.js";
 import { guardRenderPage } from "./guard.js";
 import { assetsDir, designsDir, fontsDir, mediaDir, renderBundle, renderCss, renderFontsCss } from "../paths.js";
@@ -20,30 +20,34 @@ export function fontsCssFileUrls(): string {
   return css.split("/assets/fonts/").join(`${fileUrl(fontsDir())}/`);
 }
 
-// Standalone page drawing one design at its page size (wrapWidthPx overrides
-// the box width in CSS px: the PDF export lays out at paper size).
-export function renderHtml(design: Design, wrapWidthPx?: number): string {
-  const d = design as unknown as { format?: string; width?: number; height?: number };
+// Standalone document drawing one page, or several one under the other, at
+// the page size (wrapWidthPx overrides the box width in CSS px: the PDF
+// export lays out at paper size). Each page is a single-page design.
+export function renderHtml(design: Design | Design[], wrapWidthPx?: number): string {
+  const pages = Array.isArray(design) ? design : [design];
+  const d = pages[0] as unknown as { format?: string; width?: number; height?: number };
   const { width } = pageOf(d.format ?? "story", d.width, d.height);
   const box = wrapWidthPx ?? width;
   const bundle = fs.readFileSync(renderBundle(), "utf-8");
   const css = fs.readFileSync(renderCss(), "utf-8");
   const fonts = fontsCssFileUrls();
-  const payload = JSON.stringify(design).replace(/<\//g, "<\\/");
+  const payload = JSON.stringify(pages).replace(/<\//g, "<\\/");
   const assetsBase = fileUrl(assetsDir());
   const mediaBase = fileUrl(mediaDir());
   return `<!doctype html>
 <html><head><meta charset="utf-8">
 <style>${fonts}</style>
-<style>html,body{margin:0;padding:0;background:#fff;}#wrap{width:${box}px;}</style>
+<style>html,body{margin:0;padding:0;background:#fff;}#wrap{width:${box}px;}.sheet+.sheet{break-before:page;}</style>
 <style>${css}</style>
-</head><body><div id="wrap"><div id="stage"></div></div>
+</head><body><div id="wrap">${pages.map((_, i) => `<div class="sheet"><div class="stage"${i === 0 ? ' id="stage"' : ""}></div></div>`).join("")}</div>
 <script>${bundle}</script>
 <script>
-var design = ${payload};
-var html = BlumRender.renderDesign(design, {assetsBase: ${JSON.stringify(assetsBase)}, mediaBase: ${JSON.stringify(mediaBase)}});
+var pages = ${payload};
+var stages = document.querySelectorAll('.stage');
 // Safe: the payload escapes </script, and renderDesign escapes every design string.
-document.getElementById('stage').innerHTML = html;
+for (var i = 0; i < pages.length; i++) {
+  stages[i].innerHTML = BlumRender.renderDesign(pages[i], {assetsBase: ${JSON.stringify(assetsBase)}, mediaBase: ${JSON.stringify(mediaBase)}});
+}
 </script></body></html>`;
 }
 
@@ -78,11 +82,16 @@ async function screenshotDesign(design: Design, target: string | null, waitMs: n
   return out;
 }
 
-// Render a design to PNG at its page size (print: 2x = 300 dpi).
-export async function exportPng(id: string, out?: string | null): Promise<string> {
+// Render one page of a design to PNG at its page size (print: 2x = 300 dpi).
+export async function exportPng(id: string, out?: string | null, page = 1): Promise<string> {
   const design = getDesign(id);
-  const target = out ?? path.join(designsDir(), `${id}.png`);
-  return screenshotDesign(design, target, 1200);
+  const target = out ?? pngPath(id, design, page);
+  return screenshotDesign(getPage(design, page), target, 1200);
+}
+
+// <id>.png for a single page, <id>-p<n>.png for a page of several.
+export function pngPath(id: string, design: Design, page: number): string {
+  return path.join(designsDir(), pageCount(design) > 1 ? `${id}-p${page}.png` : `${id}.png`);
 }
 
 // Screenshot one design dict.

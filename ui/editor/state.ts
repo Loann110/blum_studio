@@ -46,6 +46,11 @@ export interface ReplaceTarget {
 
 export interface EditorState {
   id: string;
+  /** The whole design, as the server holds it. */
+  doc: Design;
+  /** The page shown, from 1. */
+  page: number;
+  /** That page as a single-page design: what every tool edits and draws. */
   design: Design;
   updated: number;
   selection: string[];
@@ -61,6 +66,8 @@ export interface EditorState {
 export function blankState(): EditorState {
   return {
     id: '',
+    doc: { version: 1, name: '', format: 'story', items: [] },
+    page: 1,
     design: { version: 1, name: '', format: 'story', items: [] },
     updated: 0,
     selection: [],

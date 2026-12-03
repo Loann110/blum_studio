@@ -18,6 +18,7 @@ export function showShortcuts(): void {
     ['Ctrl+L', 'Lock / unlock'],
     ['Ctrl+] / Ctrl+[', 'Forward / backward'],
     ['Ctrl+A', 'Select all'],
+    ['Page Up / Page Down', 'Previous / next page'],
     ['Esc', 'Deselect'],
     ['Ctrl+S', 'Save'],
     ['T / R / E / L', 'Add text, rectangle, ellipse, line'],

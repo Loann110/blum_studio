@@ -47,7 +47,7 @@ export async function createRoute(req: IncomingMessage, res: ServerResponse): Pr
   const width = payload.width === undefined ? undefined : Number(payload.width);
   const height = payload.height === undefined ? undefined : Number(payload.height);
   try {
-    const made = createDesign(name, fmt, width, height);
+    const made = createDesign(name, fmt, width, height, payload.pages === undefined ? 1 : Number(payload.pages));
     sendJson(res, 200, { id: made.id, design: made.design, updated: designMtimeMs(made.id) });
   } catch (e) {
     // Bad input is the caller's fault; a dead disk is ours (500).

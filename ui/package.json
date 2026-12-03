@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && esbuild render/render.ts --bundle --format=iife --global-name=BlumRender --outfile=dist/render.bundle.js --minify && esbuild editor/editor.ts --bundle --format=iife --outfile=dist/editor/editor.js --minify && esbuild cutout/cutout.ts --bundle --format=iife --global-name=BlumCutout --outfile=dist/cutout.js --minify && npm run -s copy:ort",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:engine": "tsc -p tsconfig.engine.json && node --test dist-engine-test/engine/engine.test.js dist-engine-test/engine/vector.test.js dist-engine-test/engine/virtual-grid.test.js",
+    "test:engine": "tsc -p tsconfig.engine.json && node --test dist-engine-test/engine/engine.test.js dist-engine-test/engine/pages.test.js dist-engine-test/engine/vector.test.js dist-engine-test/engine/virtual-grid.test.js",
     "build:server": "tsc -p ../server/tsconfig.json --noEmit && node ../scripts/build-server.mjs",
     "build:server-test": "tsc -p ../server/tsconfig.json",
     "test:server": "cd .. && node --test --test-force-exit server/dist/js/server/test/",

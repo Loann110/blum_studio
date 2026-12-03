@@ -2,7 +2,7 @@
 // Full JSON stays available (get_design with compact=false);
 // the agent path defaults to short text that costs ~10x fewer tokens.
 import type { Design } from "../store.js";
-import { pageOf } from "../../ui/engine/index.js";
+import { pageOf, getPage, pageCount } from "../../ui/engine/index.js";
 
 type Item = Record<string, unknown>;
 
@@ -49,8 +49,15 @@ function num(v: unknown): string {
   }
 }
 
-// One line for the canvas, then one line per top-level object.
+// One line for the canvas, then one line per top-level object. A design of
+// several pages gives one such block per page, under "page n/N".
 export function compactDesign(design: Design): string {
+  const count = pageCount(design);
+  if (count === 1) return compactPage(design);
+  return Array.from({ length: count }, (_, i) => `page ${i + 1}/${count}\n${compactPage(getPage(design, i + 1))}`).join("\n\n");
+}
+
+function compactPage(design: Design): string {
   const d = design as unknown as { format?: string; width?: number; height?: number };
   const fmt = String(d.format ?? "story");
   const page = pageOf(d.format ?? "story", d.width, d.height);

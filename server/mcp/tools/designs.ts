@@ -9,14 +9,14 @@ import { forget as forgetHistory } from "../../histories.js";
 import { forgetUsage } from "../../usage.js";
 import { noteDesignCreated } from "../../sessions.js";
 import { UnknownDesign, createDesign, deleteDesign, isTemplateId, listDesigns } from "../../store.js";
-import { CUSTOM_MAX, CUSTOM_MIN, FORMATS } from "../../../ui/engine/index.js";
-import { badDesignId, loadDesign, toolError, withDesignLock } from "../trust.js";
+import { CUSTOM_MAX, CUSTOM_MIN, FORMATS, MAX_PAGES } from "../../../ui/engine/index.js";
+import { badDesignId, loadDesign, loadPage, toolError, withDesignLock } from "../trust.js";
 
 export function overviewTool(): string {
   // One reply to start: the intro plus the docs an agent would read next.
   const formats =
     FORMATS.map((f) => `${f.id} ${f.width}x${f.height}`).join(", ") + `, custom ${CUSTOM_MIN}..${CUSTOM_MAX} px`;
-  return `Pages as JSON: create any format, check it, export PNG or PDF.
+  return `Pages as JSON: create any format, one page or several, check it, export PNG or PDF.
 Short replies: apply_ops gives ok + touched ids, get_design one line
 per object, preview returns an image (region=[x,y,w,h] zooms).
 list_formats shows every size. The design rules follow below, and
@@ -79,6 +79,10 @@ const DOCS: Record<string, string> = {
     "or {kind: image, image: media/... or textures/... src}; " +
     "any kind also takes grain (0..100 film grain over the background). " +
     "Every item also takes blend (see formats). " +
+    "Pages: a design holds 1 to 50 pages of the same format (create_design pages=N). " +
+    "A batch edits one page, apply_ops page=N (the first by default); an item id is unique on its page, so 'title' may exist on every page. " +
+    "Page ops, in the same batch: add_page {at?, copy?} (a blank page, or a copy of page 'copy', placed at position 'at', last by default), " +
+    "remove_page {page}, move_page {page, at}. They run in batch order, and the item ops around them go to page N as numbered at that point. " +
     "Text patch fields: text, font, size, weight (100..900), italic, align, color, " +
     "lineHeight, letterSpacing, decoration, strikethrough, textCase, background, " +
     "list (none|bullet|numbered|leader: one row per line, \"label\\tvalue\" with a dotted leader, for menus and price lists), curve (none|up|down), curveAmount (0..400), " +
@@ -122,9 +126,10 @@ const DOCS: Record<string, string> = {
     "preview returns an image to look at (400 px wide, width 64..1080); " +
     "region=[x,y,w,h] crops a zoomed box first. " +
     "preview_board returns one image per design for up to 12 designs (width 64..270). " +
-    "export_png writes the page at its pixel size (print formats at 2x = 300 dpi); " +
-    "export_pdf writes the exact page size with selectable vector text. " +
-    "Without out_path files go to designs/<id>.png|.pdf; an existing out_path is kept and " +
+    "With several pages: preview page=N looks at one page, and preview_board of that one design shows every page. " +
+    "export_png writes one page (page=N, the first by default) at its pixel size (print formats at 2x = 300 dpi); " +
+    "export_pdf writes every page, in order, at the exact page size with selectable vector text. " +
+    "Without out_path files go to designs/<id>.png|.pdf (<id>-p<N>.png for a page of several); an existing out_path is kept and " +
     "the export writes name-2.png (reply note says so). " +
     "Always preview and check_design before export_png or export_pdf. " +
     "undo reverts the last batch, redo reapplies it.",
@@ -188,7 +193,13 @@ export function listFormatsTool(): string {
   return JSON.stringify(rows);
 }
 
-export function createDesignTool(name: unknown, format: unknown = "story", width: unknown = undefined, height: unknown = undefined): string {
+export function createDesignTool(
+  name: unknown,
+  format: unknown = "story",
+  width: unknown = undefined,
+  height: unknown = undefined,
+  pages: unknown = 1,
+): string {
   if (typeof name !== "string") return toolError("name must be text (the design title)");
   if (typeof format !== "string") return toolError(`bad format ${JSON.stringify(format)} (use list_formats to see ids)`);
   const w = width === undefined || width === "" ? undefined : Number(width);
@@ -196,9 +207,12 @@ export function createDesignTool(name: unknown, format: unknown = "story", width
   if (format === "custom" && (w === undefined || h === undefined)) {
     return toolError(`custom format needs width and height in px (${CUSTOM_MIN}..${CUSTOM_MAX} each)`);
   }
+  if (typeof pages !== "number" || !Number.isInteger(pages) || pages < 1 || pages > MAX_PAGES) {
+    return toolError(`pages must be a whole number from 1 to ${MAX_PAGES}`);
+  }
   const title = name.trim() || "Untitled";
   try {
-    const made = createDesign(title, format, w, h);
+    const made = createDesign(title, format, w, h, pages);
     noteDesignCreated(made.id);
     return JSON.stringify({ id: made.id, design: made.design });
   } catch (e) {
@@ -233,12 +247,19 @@ export function listDesignsTool(): string {
   }
 }
 
-export function getDesignTool(id: unknown, compact: unknown = true): string {
+// The whole design, or one page of it when `page` is given.
+export function getDesignTool(id: unknown, compact: unknown = true, page: unknown = undefined): string {
   const { design, err } = loadDesign(id);
   if (err) return err;
-  if (compact === false) return JSON.stringify(design);
+  let shown = design as Record<string, unknown>;
+  if (page !== undefined && page !== null) {
+    const one = loadPage(shown, page);
+    if (one.err) return one.err;
+    shown = one.page as Record<string, unknown>;
+  }
+  if (compact === false) return JSON.stringify(shown);
   try {
-    return compactDesign(design as Record<string, unknown>);
+    return compactDesign(shown);
   } catch (e) {
     return toolError(`could not summarize the design: ${(e as Error).message}`);
   }

@@ -166,3 +166,49 @@
 .zoom-value:hover {
   background: var(--hover, #f1efea);
 }
+
+/* Pager: the page shown and the page buttons, bottom left of the canvas. */
+.pager {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  pointer-events: none;
+}
+
+.pager .inner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 4px 8px;
+  font-size: 12px;
+  box-shadow: var(--shadow);
+}
+
+.pager-label {
+  min-width: 72px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pager-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.pager .btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pager .btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

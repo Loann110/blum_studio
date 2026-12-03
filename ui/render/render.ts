@@ -4,9 +4,12 @@ import { esc, unitsFor } from './util.js';
 import { backgroundStyle, grainOverlay } from './background/background.js';
 import { patternBits, washColor } from './background/patterns.js';
 import { itemHtml } from './items/item.js';
-import { pageOf } from '../engine/index.js';
+import { getPage, pageOf } from '../engine/index.js';
 
-export function renderDesign(design: Design, opts: RenderOptions = {}): string {
+// Draws one page. A design of several pages draws its first: pass
+// getPage(design, n) to draw another.
+export function renderDesign(whole: Design, opts: RenderOptions = {}): string {
+  const design = getPage(whole as unknown as Record<string, unknown>, 1) as unknown as Design;
   const { width, height } = pageOf(design.format ?? 'story', design.width, design.height);
   const u = unitsFor(width);
   const assetsBase = opts.assetsBase ?? '';

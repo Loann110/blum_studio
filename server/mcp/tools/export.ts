@@ -2,8 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { exportPdf } from "../../export/pdf.js";
-import { exportPng } from "../../export/png.js";
-import { checkOutPath, defaultPdfPath, defaultPngPath, loadDesign, toolError } from "../trust.js";
+import { exportPng, pngPath } from "../../export/png.js";
+import { checkOutPath, defaultPdfPath, loadDesign, loadPage, toolError } from "../trust.js";
 
 // An existing file is never replaced: say so when the name moved, so the agent
 // reports the file it really wrote.
@@ -15,13 +15,15 @@ function exported(done: string, outPath: unknown): string {
   return JSON.stringify({ path: done });
 }
 
-export async function exportPngTool(id: unknown, outPath: unknown = ""): Promise<string> {
-  const { err } = loadDesign(id);
+export async function exportPngTool(id: unknown, outPath: unknown = "", page: unknown = 1): Promise<string> {
+  const { design, err } = loadDesign(id);
   if (err) return err;
+  const one = loadPage(design as Record<string, unknown>, page);
+  if (one.err) return one.err;
   const { target, err: pathErr } = checkOutPath(outPath);
   if (pathErr) return pathErr;
   try {
-    const done = await exportPng(id as string, target ?? defaultPngPath(id as string));
+    const done = await exportPng(id as string, target ?? pngPath(id as string, design as Record<string, unknown>, one.number), one.number);
     return exported(done, outPath);
   } catch (e) {
     // Free the name checkOutPath reserved, so a retry gets it back.

@@ -8,6 +8,8 @@ interface PanelFinding {
   level: string;
   item: string;
   message: string;
+  /** The page of the finding, when the design has several. */
+  page?: number;
 }
 
 /** What the panel calls an item: its name, else the start of its text, else its id. */
@@ -81,11 +83,17 @@ export async function renderReview(root: HTMLElement, st: EditorState): Promise<
       score.textContent = `Score: ${report.score} / 100`;
       score.dataset.grade = report.score >= 85 ? 'good' : report.score >= 60 ? 'fair' : 'low';
       findings.innerHTML = '';
-      const errors = report.findings.filter((f) => f.level === 'error');
-      const warns = report.findings.filter((f) => f.level === 'warn');
-      const notes = report.findings.filter((f) => f.level !== 'error' && f.level !== 'warn');
-      if (report.findings.length === 0) {
+      // The score is the whole design's; the list is the page shown, whose items can be selected.
+      const here = report.findings.filter((f) => f.page === undefined || f.page === st.page);
+      const elsewhere = report.findings.filter((f) => f.level !== 'info').length - here.filter((f) => f.level !== 'info').length;
+      const errors = here.filter((f) => f.level === 'error');
+      const warns = here.filter((f) => f.level === 'warn');
+      const notes = here.filter((f) => f.level !== 'error' && f.level !== 'warn');
+      if (here.length === 0) {
         findings.innerHTML = '<p style="font-size:12px">Clean: no findings.</p>';
+      }
+      if (elsewhere > 0) {
+        findings.append(loadNote(`${elsewhere} more on other pages: turn the pages to see them.`));
       }
       const show = (list: PanelFinding[], title: string): void => {
         if (list.length === 0) return;

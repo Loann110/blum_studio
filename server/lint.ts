@@ -1,6 +1,6 @@
 // Server-side lint: the engine's report, with text overflow re-checked
 // against the real fonts (the engine only estimates from character counts).
-import { lintDesign } from "../ui/engine/index.js";
+import { getPage, lintDesign, pageCount } from "../ui/engine/index.js";
 import { applyCase, careScore, compositionNotes } from "../ui/engine/index.js";
 import { downloadImage, resolvePublicAddresses, type ResolveFn } from "./download.js";
 import { wrapText } from "./export/measure.js";
@@ -61,7 +61,18 @@ async function overflows(item: Json): Promise<boolean | null> {
   return wrap.widest > width * 1.02 || height > Number(item.height ?? 0) * 1.05;
 }
 
+// Every page is checked as a design of its own; with several pages a finding says which one.
 export async function lintMeasured(design: Json, resolve: ResolveFn = resolvePublicAddresses): Promise<LintReport> {
+  const count = pageCount(design);
+  const findings: Finding[] = [];
+  for (let n = 1; n <= count; n++) {
+    const found = await lintPage(getPage(design, n), resolve);
+    findings.push(...(count > 1 ? found.map((f) => ({ ...f, page: n })) : found));
+  }
+  return { findings, score: careScore(findings) };
+}
+
+async function lintPage(design: Json, resolve: ResolveFn): Promise<Finding[]> {
   const report = lintDesign(design) as unknown as LintReport;
   const texts: Json[] = [];
   collectTexts(design.items, texts);
@@ -96,6 +107,5 @@ export async function lintMeasured(design: Json, resolve: ResolveFn = resolvePub
   kept.push(...compositionNotes(design));
   // real inks replace the box overlaps when the browser could render the page.
   const ink = await inkFindings(design as unknown as Design).catch(() => null);
-  const findings = ink ? [...kept.filter((f) => f.check !== "overlap" && f.check !== "covered"), ...ink] : kept;
-  return { findings, score: careScore(findings) };
+  return ink ? [...kept.filter((f) => f.check !== "overlap" && f.check !== "covered"), ...ink] : kept;
 }

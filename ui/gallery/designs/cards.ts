@@ -2,7 +2,7 @@
 import type { Card, Row } from './state.js';
 import { cards } from './state.js';
 import { pageOf } from '../../engine/index.js';
-import { dims, itemCount, signatureOf } from './text.js';
+import { dims, contentCount, signatureOf } from './text.js';
 import { watcher } from './thumbnails.js';
 import { deleteButton } from './delete.js';
 
@@ -84,7 +84,7 @@ export function syncCard(card: Card, row: Row): void {
   // Short format name on the card ("A4", "Story"), the full size on hover.
   const full = dims(row.format, row.width, row.height);
   const short = row.format === 'custom' ? full.replace(/^Custom\s+/, '') : full.replace(/\s+\d.*$/, '');
-  card.subEl.textContent = `${short} · ${itemCount(row.items)}`;
+  card.subEl.textContent = `${short} · ${contentCount(row)}`;
   card.subEl.title = full;
   card.openLink.href = editorUrl(row.id);
   card.openLink.setAttribute('aria-label', `Open ${row.name} in Studio`);

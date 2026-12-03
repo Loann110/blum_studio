@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { validateDesign } from "../ui/engine/index.js";
+import { validateDesign, blankPages } from "../ui/engine/index.js";
 import { CUSTOM_MAX, CUSTOM_MIN, FORMATS, findFormat, validCustom } from "../ui/engine/index.js";
 import { MAX_IMAGE_BYTES, downloadImage } from "./download.js";
 import { assetsDir, designsDir, mediaDir } from "./paths.js";
@@ -285,9 +285,14 @@ export function isTemplateId(id: string): boolean {
   return id.startsWith("example-");
 }
 
-export function createDesign(name: string, format = "story", width?: number, height?: number): { id: string; design: Design } {
+export function createDesign(name: string, format = "story", width?: number, height?: number, pages = 1): { id: string; design: Design } {
   const id = `${slugify(name)}-${crypto.randomBytes(3).toString("hex")}`;
-  const design = blankDesign(name, format, width, height);
+  let design = blankDesign(name, format, width, height);
+  try {
+    design = blankPages(design, pages);
+  } catch (e) {
+    throw new InvalidDesign((e as Error).message);
+  }
   saveDesign(id, design);
   return { id, design };
 }
@@ -341,7 +346,8 @@ export interface DesignRow {
   format: unknown;
   width?: unknown;
   height?: unknown;
-  items: number;
+  items: number; // on the first page
+  pages: number;
   updated: number;
   template: boolean;
 }
@@ -355,7 +361,8 @@ export function listDesigns(): DesignRow[] {
     try {
       const design = JSON.parse(readStable(full)) as Record<string, unknown>;
       if (!design || typeof design !== "object") continue;
-      const items = design.items;
+      const pages = Array.isArray(design.pages) ? (design.pages as Record<string, unknown>[]) : [design];
+      const items = pages[0]?.items;
       out.push({
         id: path.basename(file, ".json"),
         name: design.name ?? path.basename(file, ".json"),
@@ -363,6 +370,7 @@ export function listDesigns(): DesignRow[] {
         width: design.width,
         height: design.height,
         items: Array.isArray(items) ? items.length : 0,
+        pages: pages.length,
         updated: fs.statSync(full).mtimeMs / 1000,
         template: isTemplateId(path.basename(file, ".json")),
       });

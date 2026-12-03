@@ -7,6 +7,7 @@ import { renderToolbar } from './toolbar/index.js';
 import { renderPanel } from './panels/index.js';
 import { findItem } from './state.js';
 import { refreshIcons } from './icons.js';
+import { updatePager } from './chrome/pager.js';
 import { pageOf } from '../engine/index.js';
 
 export let panelToken = 0;
@@ -30,6 +31,7 @@ export function renderAll(): void {
   const badge = document.getElementById('format-badge');
   if (badge) badge.textContent = pageOf(state.design.format ?? 'story', state.design.width, state.design.height).label;
   paintSaveBadge();
+  updatePager();
   void renderToolbar(contextbar, state);
   if (panelFollowsDesign()) {
     // Keep scroll and focus: the panel is patched, not rebuilt from nothing.

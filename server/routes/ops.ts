@@ -21,7 +21,8 @@ export async function opsRoute(req: IncomingMessage, res: ServerResponse, id: st
     if (!design) return;
     let updated: Record<string, unknown>;
     try {
-      updated = applyOps(design, ops as Op[]) as Record<string, unknown>;
+      // The editor names the page it shows; the first when it says nothing.
+      updated = applyOps(design, ops as Op[], payload.page === undefined ? 1 : Number(payload.page)) as Record<string, unknown>;
     } catch (e) {
       fail(res, 400, (e as Error).message);
       return;

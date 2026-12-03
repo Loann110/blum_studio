@@ -36,6 +36,22 @@ import it, so an edit is validated the same way wherever it comes from.
 - Colours are `#rrggbb` or `rgba(r,g,b,a)`.
 - Group children are positioned relative to the group's centre.
 
+A design of several pages (a flyer's two sides, a brochure, a deck) keeps them
+in `pages`, in order, and has no top-level `background` and `items`:
+
+```json
+{ "version": 1, "name": "…", "format": "a5", "pages": [ { "background": {…}, "items": […] }, { … } ] }
+```
+
+- Every page has the design's format. A design holds 1 to 50 pages.
+- A design of one page is always written the first way, so files made before
+  pages existed are unchanged.
+- An item id is unique on its page, not across the design.
+- The engine, the check, the renderer and the editor work on **one page at a
+  time**, taken out as a single-page design (`getPage`) and put back
+  (`setPage`). Ops name their page; `add_page`, `remove_page` and `move_page`
+  change the pages themselves.
+
 ## Repository layout
 
 ```
@@ -65,16 +81,18 @@ Pure TypeScript with no DOM. Runs in the browser and in Node.
 | `ops/kinds/` | One file per op family: items, order, group, align, arrange, look. |
 | `ops/fields/` | Field updates, one file per item type. |
 | `ops/layout.ts`, `ops/lookup.ts` | Stacks and anchors; finding items and making ids. |
+| `pages.ts` | Designs of several pages: taking a page out as a single-page design and putting it back, the page ops, and the rules of `pages`. |
 | `geometry.ts` | Boxes and rotation. |
 | `vector.ts` | The SVG workshop's allowlist: parses an agent's SVG, refuses anything but shapes, paint and transforms, and re-serialises a clean copy. |
 | `lint/` | Colour maths and the design check with its care score (`texture-colours.ts` holds the measured mean of each paper texture). |
-| `engine.test.ts`, `vector.test.ts`, `golden/` | The engine test suites and their fixtures. |
+| `engine.test.ts`, `pages.test.ts`, `vector.test.ts`, `golden/` | The engine test suites and their fixtures. |
 
 ## `ui/render/`: the renderer
 
 Turns a design into HTML. The gallery thumbnails, the editor canvas and the
 PNG export all use it, so a design looks the same everywhere. Sizes use
-container units, so a design scales with its box.
+container units, so a design scales with its box. It draws one page: given a
+design of several, the first.
 
 | Path | Owns |
 |---|---|
@@ -90,7 +108,9 @@ container units, so a design scales with its box.
 
 Every edit goes through the engine as an op. Drags preview locally and commit
 once, on release. The editor polls the design's modification time and reloads
-when an agent changes it.
+when an agent changes it. It shows one page at a time: `state.doc` is the
+whole design, `state.page` the page shown and `state.design` that page, which
+every tool edits and draws.
 
 | Path | Owns |
 |---|---|
@@ -98,9 +118,9 @@ when an agent changes it.
 | `live.ts` | The open design's state and the chrome elements, set once at boot. |
 | `state.ts`, `api.ts` | Editor state types; HTTP calls and the ordered save queue. |
 | `commits.ts`, `render-loop.ts` | Applying edits locally then on the server; repainting. |
-| `actions/` | Commands on the design, the selection and text style. |
+| `actions/` | Commands on the design, its pages, the selection and text style. |
 | `keyboard.ts`, `icons.ts` | Shortcuts; Lucide icons. |
-| `chrome/` | Top bar, side rail, zoom, sliders. |
+| `chrome/` | Top bar, side rail, zoom, pager, sliders. |
 | `canvas/` | Stage, viewport, rulers, selection overlay, workspace hit-testing. |
 | `gestures/` | Pointer handling: `dispatch.ts` routes a press to move, resize, rotate, line, marquee or double-click. |
 | `geometry/` | Boxes, snapping, angles, line handles. |
@@ -156,7 +176,7 @@ tool.
 | `mcp/trust.ts` | Argument checks shared by every tool: ids, paths, sticker refs. |
 | `mcp/tools/` | Tool implementations, one file per group (`vector.ts` is the `draw_svg` workshop; `fit.ts` sets each text box touched by `apply_ops` to its measured height). |
 | `mcp/compact.ts`, `mcp/item-examples.ts` | Short text replies; one valid example per item type. |
-| `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG, PDF, text measurement, ink inspection (`ink.ts`: each item's painted pixels, for `check_design`), background removal, request guard. |
+| `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG (one page), PDF (every page), text measurement, ink inspection (`ink.ts`: each item's painted pixels, for `check_design`), background removal, request guard. |
 | `agents/` | Detecting and connecting AI agents (Claude Code, Codex, Muse, Claude Desktop, Cursor), and running Claude Code for the Create page. |
 | `node.d.ts` | Minimal Node type declarations, so the server builds without `@types/node`. |
 | `test/` | The server suite (`node:test`), one file per route group and MCP group, plus `i18n` (resources stay English), `csrf` (cross-site write guard), `mcp-templates` (examples refuse MCP writes), `mcp-errors` (one error shape, friendly messages) and `concurrency` (independent writers keep every item). |

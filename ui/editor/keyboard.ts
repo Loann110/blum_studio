@@ -3,6 +3,7 @@ import { state } from './live.js';
 import { renderAll, setSelection } from './render-loop.js';
 import { selectedToplevel, topItems } from './state.js';
 import { doRedo, doUndo, save } from './actions/design.js';
+import { goToPage } from './actions/pages.js';
 import { cut, copy, paste, duplicateSel, deleteSel, reorder, toggleLockSel, groupSel, ungroupSel, quickAdd } from './actions/items.js';
 import { toggleBold, toggleItalic, toggleUnderline } from './actions/text-style.js';
 import { setZoom } from './chrome/zoom.js';
@@ -32,7 +33,10 @@ export function bindKeys(): void {
     if (inField) return;
     const mod = ev.ctrlKey || ev.metaKey;
     const step = ev.shiftKey ? 10 : 1;
-    if (mod && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
+    if (ev.key === 'PageUp' || ev.key === 'PageDown') {
+      ev.preventDefault();
+      goToPage(state.page + (ev.key === 'PageDown' ? 1 : -1));
+    } else if (mod && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
       ev.preventDefault();
       void doUndo();
     } else if ((mod && ev.key.toLowerCase() === 'y') || (mod && ev.shiftKey && ev.key.toLowerCase() === 'z')) {

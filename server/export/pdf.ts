@@ -3,7 +3,7 @@
 // page exactly (print sizes in mm, screen sizes in px at 96 dpi).
 import fs from "node:fs";
 import path from "node:path";
-import { pageOf } from "../../ui/engine/index.js";
+import { getPage, pageCount, pageOf } from "../../ui/engine/index.js";
 import { fileUrl, renderHtml } from "./png.js";
 import { getDesign, tmpFile } from "../store.js";
 import { getOrLaunchBrowser } from "./browser.js";
@@ -31,13 +31,16 @@ export function layoutWidthPx(design: { format?: string; width?: number; height?
   return page.width;
 }
 
+// Every page of the design, one PDF page each, in order.
 export async function exportPdf(id: string, out?: string | null): Promise<string> {
-  const design = getDesign(id) as unknown as { format?: string; width?: number; height?: number };
+  const whole = getDesign(id);
+  const design = whole as unknown as { format?: string; width?: number; height?: number };
+  const pages = Array.from({ length: pageCount(whole) }, (_, i) => getPage(whole, i + 1));
   const target = out ?? path.join(designsDir(), `${id}.pdf`);
   const page = pageOf(design.format ?? "story", design.width, design.height);
   const cssW = layoutWidthPx(design);
   const cssH = Math.ceil((cssW * page.height) / page.width);
-  const html = renderHtml(design as never, cssW);
+  const html = renderHtml(pages, cssW);
   const pageFile = tmpFile(".html");
   fs.writeFileSync(pageFile, html, "utf-8");
   const paper = paperSize(design);

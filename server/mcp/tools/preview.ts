@@ -4,8 +4,8 @@ import { getOrLaunchBrowser } from "../../export/browser.js";
 import { guardRenderPage } from "../../export/guard.js";
 import { fileUrl, renderHtml } from "../../export/png.js";
 import { tmpFile, type Design } from "../../store.js";
-import { pageOf } from "../../../ui/engine/index.js";
-import { loadDesign, toolError, type Content } from "../trust.js";
+import { getPage, pageCount, pageOf } from "../../../ui/engine/index.js";
+import { loadDesign, loadPage, toolError, type Content } from "../trust.js";
 
 const png = (data: string): Content => ({ type: "image", data, mimeType: "image/png" });
 
@@ -89,9 +89,12 @@ export async function previewPng(design: Design, width: number, region: unknown)
   }
 }
 
-export async function previewTool(id: unknown, width: unknown = 400, region: unknown = null): Promise<string | Content[]> {
-  const { design, err } = loadDesign(id);
-  if (err) return err;
+export async function previewTool(id: unknown, width: unknown = 400, region: unknown = null, page: unknown = 1): Promise<string | Content[]> {
+  const loaded = loadDesign(id);
+  if (loaded.err) return loaded.err;
+  const one = loadPage(loaded.design as Design, page);
+  if (one.err) return one.err;
+  const design = one.page;
   let want = 400;
   try {
     want = Number(width);
@@ -132,19 +135,25 @@ export async function previewBoardTool(ids: unknown, width: unknown = 135): Prom
       rows.push({ id: String(raw).slice(0, 80), error: (JSON.parse(err) as { error: string }).error });
       continue;
     }
-    try {
-      const shot = await previewPng(design as Design, want, null);
-      const row: Record<string, unknown> = {
-        id: raw,
-        name: (design as Record<string, unknown>).name ?? "",
-        format: (design as Record<string, unknown>).format ?? "story",
-        image: images.length + 1,
-      };
-      if (shot.failed.length) row.failed = shot.failed.map(failedLine);
-      rows.push(row);
-      images.push(png(shot.image));
-    } catch (e) {
-      rows.push({ id: raw, error: `preview failed: ${(e as Error).message}` });
+    // One design alone shows its pages (the first 12); several designs show their first page.
+    const pages = pageCount(design as Design);
+    const shown = ids.length === 1 ? Math.min(12, pages) : 1;
+    for (let page = 1; page <= shown; page++) {
+      try {
+        const shot = await previewPng(getPage(design as Design, page), want, null);
+        const row: Record<string, unknown> = {
+          id: raw,
+          name: (design as Record<string, unknown>).name ?? "",
+          format: (design as Record<string, unknown>).format ?? "story",
+          ...(pages > 1 ? { page, pages } : {}),
+          image: images.length + 1,
+        };
+        if (shot.failed.length) row.failed = shot.failed.map(failedLine);
+        rows.push(row);
+        images.push(png(shot.image));
+      } catch (e) {
+        rows.push({ id: raw, error: `preview failed: ${(e as Error).message}` });
+      }
     }
   }
   return [{ type: "text", text: JSON.stringify(rows) }, ...images];

@@ -54,6 +54,8 @@ export interface Finding {
   level: string;
   item: string;
   message: string;
+  /** The page the finding is on, when the design has several. */
+  page?: number;
 }
 
 export interface LintReport {
