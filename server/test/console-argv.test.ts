@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentSessionOf, BLUM_TOOL_PREFIX, claudeLaunch, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
+import { agentSessionOf, BLUM_TOOL_PREFIX, claudeLaunch, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
 import { setSpawner, spawnAgent } from "../agents/spawn.js";
 import { root } from "../paths.js";
 
@@ -26,15 +26,22 @@ test("claude launch is one argv array with the prompt verbatim", () => {
   assert.equal(entry.command, "node");
   assert.deepEqual(entry.args, [path.join(root(), "server", "dist", "mcp.js")]);
   assert.equal(entry.env.BLUM_ROOT, root());
-  assert.deepEqual(spec.args.slice(at + 7), ["--strict-mcp-config", "--allowedTools", BLUM_TOOL_PREFIX, READ_UPLOADS]);
+  // A designer with the Blum tools and Read, none of the user's Claude Code setup (hooks, skills, memory).
+  assert.deepEqual(spec.args.slice(at + 7), [
+    "--strict-mcp-config", "--model", "opus", "--effort", "medium", "--system-prompt", DESIGNER_PROMPT, "--setting-sources", "", "--disable-slash-commands",
+    "--tools", "Read", "--allowedTools", BLUM_TOOL_PREFIX, READ_UPLOADS,
+  ]);
+  assert.match(DESIGNER_PROMPT, /never ask questions first/);
   assert.equal(BLUM_TOOL_PREFIX, "mcp__blum-studio__*");
   assert.equal(spec.env.BLUM_ROOT, root());
+  assert.equal(spec.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
   assert.ok(!spec.args.includes("--resume"));
 });
 
 test("resume appends the agent session id", () => {
-  const spec = claudeLaunch("continue", "agent-9");
+  const spec = claudeLaunch("continue", "agent-9", undefined, "haiku");
   assert.deepEqual(spec.args.slice(-2), ["--resume", "agent-9"]);
+  assert.equal(spec.args[spec.args.indexOf("--model") + 1], "haiku");
   assert.equal(spec.args[spec.args.indexOf("-p") + 1], "continue");
 });
 

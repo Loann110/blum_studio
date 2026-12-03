@@ -3,22 +3,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fail, readJson, sendJson } from "../../http.js";
-import { root } from "../../paths.js";
 import { consoleDir, newSession, saveSession } from "../../sessions.js";
-import { claudeLaunch, consoleAgents, parseStreamLine } from "../../agents/console.js";
+import { CONSOLE_MODELS, claudeLaunch, consoleAgents, parseStreamLine } from "../../agents/console.js";
 import { spawnAgent } from "../../agents/spawn.js";
 import { activeRun, bodyOf, guarded, setActiveRun } from "./shared.js";
 import { setActiveSessionId } from "../../sessions.js";
 import { load, withSession, type Known } from "./sessions.js";
 
-// The Create page asks for a finished design, not a conversation: build it
-// right away and fill any missing details with realistic placeholders.
-const SYSTEM_PROMPT =
-  "You are the designer behind Blum Studio's Create page. Use the Blum Studio MCP tools " +
-  "to make the design the user asks for, right away and in full: never ask questions " +
-  "first. When details are missing (names, dates, contact, prices), use clear, " +
-  "realistic placeholders the user can edit later, and say so in one line at the end. " +
-  "Reply briefly, in the user's language.\n\n";
 const RUN_TIMEOUT_MS = 10 * 60_000;
 
 function timeoutMs(): number {
@@ -30,11 +21,11 @@ function launch(session: Known, text: string): void {
   session.status = "running";
   session.updatedAt = Date.now();
   saveSession(session);
-  const spec = claudeLaunch(`${SYSTEM_PROMPT}${text}`, session.agentSessionId, session.id);
+  const spec = claudeLaunch(text, session.agentSessionId, session.id, session.model);
   fs.mkdirSync(consoleDir(), { recursive: true });
   const run = spawnAgent(spec.program, spec.args, {
     cwd: consoleDir(),
-    env: { BLUM_ROOT: root() },
+    env: spec.env,
     timeoutMs: timeoutMs(),
     onLine: (line) => {
       const event = parseStreamLine(line);
@@ -107,6 +98,11 @@ export async function consoleCreateRoute(req: IncomingMessage, res: ServerRespon
     fail(res, 400, "unknown agent");
     return;
   }
+  const model = body.model === undefined ? CONSOLE_MODELS[0] : body.model;
+  if (typeof model !== "string" || !CONSOLE_MODELS.includes(model)) {
+    fail(res, 400, `unknown model (use ${CONSOLE_MODELS.join(", ")})`);
+    return;
+  }
   const usable = (await consoleAgents()).find((a) => a.id === agent);
   if (!usable?.usable) {
     fail(res, 400, usable?.reason ?? "this agent is not available in the console");
@@ -128,7 +124,7 @@ export async function consoleCreateRoute(req: IncomingMessage, res: ServerRespon
   let full = prompt;
   if (photos.length) full += `\n\nAttached photos (import each with import_image before using it):\n${photos.join("\n")}`;
   if (documents.length) full += `\n\nAttached documents (read each with the Read tool and use their content):\n${documents.join("\n")}`;
-  const session = newSession(prompt.split("\n")[0] ?? "Untitled", agent, format) as Known;
+  const session = newSession(prompt.split("\n")[0] ?? "Untitled", agent, format, model) as Known;
   session.transcript.push({ time: Date.now(), kind: "text", text: full });
   saveSession(session);
   launch(session, full);

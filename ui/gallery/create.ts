@@ -1,5 +1,5 @@
-// Create: the home page. One big prompt, format pills, file uploads and
-// the agent picker, then hand off to the session page once the run starts.
+// Create: the home page. One big prompt, format pills, file uploads, the
+// agent and model pickers, then hand off to the session page once the run starts.
 import { FORMATS } from '../engine/index.js';
 import { renderRecents } from './designs/recents.js';
 
@@ -10,6 +10,7 @@ interface ConsoleAgent {
   installed: boolean;
   usable: boolean;
   reason?: string;
+  models: string[];
 }
 
 const promptEl = document.getElementById('prompt') as HTMLTextAreaElement;
@@ -21,6 +22,7 @@ const attachEl = document.getElementById('attach') as HTMLButtonElement;
 const fileEl = document.getElementById('file') as HTMLInputElement;
 const agentButton = document.getElementById('agent-button') as HTMLButtonElement;
 const agentMenu = document.getElementById('agent-menu') as HTMLElement;
+const modelEl = document.getElementById('model') as HTMLSelectElement;
 
 let agents: ConsoleAgent[] = [];
 let agentId: string | null = null;
@@ -125,7 +127,34 @@ async function loadAgents(): Promise<void> {
 function paintAgentButton(): void {
   const current = agents.find((a) => a.id === agentId);
   agentButton.textContent = current ? current.name : 'Choose an agent';
+  buildModels(current?.models ?? []);
 }
+
+// The agent's models, the server's default first; the last one picked comes back on the next visit.
+function buildModels(models: string[]): void {
+  modelEl.innerHTML = '';
+  modelEl.hidden = models.length === 0;
+  for (const id of models) {
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = id.charAt(0).toUpperCase() + id.slice(1);
+    modelEl.append(option);
+  }
+  try {
+    const last = localStorage.getItem('blum-model') ?? '';
+    if (models.includes(last)) modelEl.value = last;
+  } catch {
+    /* no storage: the default stays */
+  }
+}
+
+modelEl.addEventListener('change', () => {
+  try {
+    localStorage.setItem('blum-model', modelEl.value);
+  } catch {
+    /* no storage: the choice lasts for this page */
+  }
+});
 
 function buildAgentMenu(): void {
   agentMenu.innerHTML = '';
@@ -244,7 +273,7 @@ async function send(): Promise<void> {
     const res = await fetch('/api/console/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
-      body: JSON.stringify({ prompt, agent: agentId, format, attachments }),
+      body: JSON.stringify({ prompt, agent: agentId, format, attachments, model: modelEl.value || undefined }),
     });
     if (res.status === 409) {
       statusEl.textContent = 'Another agent is already running. Wait for it, then retry.';

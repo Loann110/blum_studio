@@ -100,9 +100,8 @@ test("create launches claude with the exact argv and streams the transcript", as
     assert.equal(seen.length, 1);
     assert.equal(seen[0]?.program, "claude");
     const args = seen[0]?.args ?? [];
-    const prompt = args[args.indexOf("-p") + 1] as string;
-    assert.match(prompt, /never ask questions first/);
-    assert.ok(prompt.endsWith(`\n\n${DANGEROUS}`));
+    assert.equal(args[args.indexOf("-p") + 1], DANGEROUS);
+    assert.match(args[args.indexOf("--system-prompt") + 1] as string, /never ask questions first/);
     assert.ok(args.includes("--resume") === false);
     assert.ok(args.includes("--strict-mcp-config"));
     assert.ok(args.includes("mcp__blum-studio__*"));
@@ -157,9 +156,46 @@ test("a follow-up message resumes the same agent session", async () => {
     await waitIdle(client, id);
     const args = seen[0]?.args ?? [];
     assert.deepEqual(args.slice(-2), ["--resume", "agent-1"]);
-    const prompt = args[args.indexOf("-p") + 1] as string;
-    assert.match(prompt, /never ask questions first/);
-    assert.ok(prompt.endsWith("\n\nmake it blue"));
+    assert.equal(args[args.indexOf("-p") + 1], "make it blue");
+    // No model in the request: the default one, at a fixed effort.
+    assert.equal(args[args.indexOf("--model") + 1], "opus");
+    assert.equal(args[args.indexOf("--effort") + 1], "medium");
+  } finally {
+    await client.close();
+  }
+});
+
+test("the model picked on Create runs the session and its follow-ups", async () => {
+  const seen: Seen[] = [];
+  setSpawner(scripted(LINES, seen));
+  const client = await liveServer();
+  try {
+    const agents = (await client.get("/api/console/agents")).json() as Array<{ models: string[] }>;
+    assert.deepEqual(agents[0]?.models, ["opus", "sonnet", "haiku", "fable"]);
+    for (const model of ["gpt", "--resume", 5]) {
+      const refused = await client.raw("/api/console/sessions", {
+        method: "POST",
+        headers: headers(client),
+        body: JSON.stringify({ prompt: "poster", agent: "claude-code", model }),
+      });
+      assert.equal(refused.status, 400, String(model));
+      assert.match(refused.text, /unknown model/);
+    }
+    assert.equal(seen.length, 0);
+    const made = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: "poster", agent: "claude-code", model: "sonnet" }),
+    });
+    const id = (made.json() as { id: string }).id;
+    assert.equal((await waitIdle(client, id)).model, "sonnet");
+    await client.raw(`/api/console/sessions/${id}/message`, {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ text: "bigger title" }),
+    });
+    await waitIdle(client, id);
+    assert.deepEqual(seen.map((s) => s.args[s.args.indexOf("--model") + 1]), ["sonnet", "sonnet"]);
   } finally {
     await client.close();
   }

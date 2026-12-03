@@ -1,8 +1,8 @@
 // Console agents: which CLI may draw in the Create console, and the exact
 // argv to launch it. Only Claude Code is offered: it alone has all three,
 // verified with --help — per-launch MCP wiring (--mcp-config plus
-// --strict-mcp-config), tool restriction (--allowedTools) and non-interactive
-// resume (--resume). Other agents (Codex, Muse...) use Blum through Settings.
+// --strict-mcp-config), tool restriction (--tools, --allowedTools) and
+// non-interactive resume (--resume). Other agents (Codex, Muse...) use Blum through Settings.
 import path from "node:path";
 import { ADAPTERS } from "./adapters.js";
 import { root } from "../paths.js";
@@ -14,12 +14,29 @@ export type ConsoleAgentId = (typeof CONSOLE_AGENT_IDS)[number];
 export const BLUM_TOOL_PREFIX = "mcp__blum-studio__*";
 export const READ_UPLOADS = "Read(./**)";
 
+// Claude Code's aliases for its latest models, the first one by default. The run never takes the
+// model and effort of the user's own coding sessions: those are tuned for code, not for a page.
+export const CONSOLE_MODELS = ["opus", "sonnet", "haiku", "fable"];
+const CONSOLE_EFFORT = "medium";
+
+// The Create page asks for a finished design, not a conversation. This replaces Claude Code's own
+// coding prompt: the run is a designer with the Blum tools, whatever the user's Claude Code setup.
+export const DESIGNER_PROMPT =
+  "You are the designer behind Blum Studio's Create page. Use the Blum Studio MCP tools " +
+  "to make the design the user asks for, right away and in full: never ask questions " +
+  "first. Call overview first and follow it. When details are missing (names, dates, " +
+  "contact, prices), use clear, realistic placeholders the user can edit later, and say so " +
+  "in one line at the end. The Read tool opens only the files attached to the request: to " +
+  "look at a photo, place it and use preview. Reply briefly, in the user's language, in " +
+  "plain text without Markdown.";
+
 export interface ConsoleAgent {
   id: string;
   name: string;
   version?: string;
   installed: boolean;
   usable: boolean; // offered in the console menu
+  models: string[]; // the models it can run on, the default first
   reason?: string; // why it cannot run (not installed)
 }
 
@@ -43,6 +60,7 @@ export async function consoleAgents(): Promise<ConsoleAgent[]> {
       version,
       installed,
       usable: installed,
+      models: CONSOLE_MODELS,
       reason: installed ? undefined : `${adapter.name} is not installed.`,
     });
   }
@@ -72,7 +90,7 @@ function mcpConfig(sessionId?: string): string {
 }
 
 // The prompt is one argv element, verbatim: no shell, no interpolation.
-export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: string): LaunchSpec {
+export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: string, model = CONSOLE_MODELS[0]): LaunchSpec {
   const args = [
     "-p",
     prompt,
@@ -82,13 +100,28 @@ export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: stri
     "--mcp-config",
     mcpConfig(sessionId),
     "--strict-mcp-config",
+    "--model",
+    model,
+    "--effort",
+    CONSOLE_EFFORT,
+    "--system-prompt",
+    DESIGNER_PROMPT,
+    // No user or project settings: their hooks, plugins and skills are for coding, and a run
+    // carrying them costs five times the tokens before its first tool call.
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    // The one built-in tool: Read, for the attached documents.
+    "--tools",
+    "Read",
     "--allowedTools",
     BLUM_TOOL_PREFIX,
     // Read-only, and only inside the working dir: the uploads folder.
     READ_UPLOADS,
   ];
   if (resumeId) args.push("--resume", resumeId);
-  return { program: "claude", args, env: { BLUM_ROOT: root() } };
+  // The working dir sits in the designs folder, often inside a repo: its coding memory stays out.
+  return { program: "claude", args, env: { BLUM_ROOT: root(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } };
 }
 
 /* ---- stream-json events ---- */

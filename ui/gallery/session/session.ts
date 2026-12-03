@@ -9,6 +9,7 @@ interface Session {
   id: string;
   title: string;
   agent: string;
+  model?: string;
   designIds: string[];
   status: string;
   transcript: TranscriptEvent[];
@@ -58,7 +59,7 @@ async function boot(): Promise<void> {
     return;
   }
   titleEl.textContent = session.title;
-  metaEl.textContent = `${session.agent} · ${session.status}`;
+  metaEl.textContent = metaOf(session);
   openEl.href = openHref();
   startPreview(session.designIds);
   for (const event of session.transcript) appendEvent(transcriptEl, event);
@@ -72,13 +73,18 @@ async function boot(): Promise<void> {
   }, 2500);
 }
 
+// Agent, model when the session has one, then the status.
+function metaOf(session: Session): string {
+  return [session.agent, session.model, session.status].filter(Boolean).join(' · ');
+}
+
 function setRunning(): void {
   running = true;
   stopping = false;
   sendEl.textContent = 'Stop';
   sendEl.disabled = false;
   statusEl.textContent = 'The agent is working…';
-  metaEl.textContent = `${metaEl.textContent.split(' · ')[0]} · running`;
+  metaEl.textContent = [...(metaEl.textContent ?? '').split(' · ').slice(0, -1), 'running'].join(' · ');
 }
 
 function setIdle(status: string): void {
@@ -98,7 +104,7 @@ async function refreshDesigns(): Promise<void> {
     const session = (await res.json()) as Session;
     trackDesigns(session.designIds);
     titleEl.textContent = session.title;
-    metaEl.textContent = `${session.agent} · ${session.status}`;
+    metaEl.textContent = metaOf(session);
     openEl.href = openHref();
   } catch {
     /* the next stream line will say more */

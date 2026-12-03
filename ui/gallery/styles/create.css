@@ -191,7 +191,8 @@
   font-weight: 600;
 }
 
-.pills select {
+.pills select,
+.prompt-row select {
   border: var(--edge);
   background: var(--surface);
   color: var(--ink);

@@ -11,6 +11,7 @@ export interface ConsoleSession {
   id: string;
   title: string;
   agent: string;
+  model?: string; // absent on sessions made before the model choice: they run on the default
   agentSessionId?: string;
   designIds: string[];
   format: string;
@@ -66,12 +67,13 @@ function writeSession(session: ConsoleSession): void {
   fs.renameSync(tmp, file);
 }
 
-export function newSession(title: string, agent: string, format: string): ConsoleSession {
+export function newSession(title: string, agent: string, format: string, model?: string): ConsoleSession {
   const now = Date.now();
   const session: ConsoleSession = {
     id: `${now.toString(36)}-${crypto.randomBytes(3).toString("hex")}`,
     title: title.trim().slice(0, 80) || "Untitled",
     agent,
+    model,
     designIds: [],
     format,
     status: "running",
