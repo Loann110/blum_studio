@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentSessionOf, AGY_PERMISSIONS, agyLaunch, agyParser, BLUM_TOOL_PREFIX, claudeLaunch, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
+import { AGY_PERMISSIONS, agyLaunch, agyParser, BLUM_TOOL_PREFIX, claudeLaunch, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
 import { setSpawner, spawnAgent } from "../agents/spawn.js";
 import { root } from "../paths.js";
 
@@ -115,8 +115,6 @@ test("stream-json lines become transcript events", () => {
   const plain = parseStreamLine("not json at all");
   assert.equal(plain?.kind, "text");
   assert.equal(plain?.text, "not json at all");
-  assert.equal(agentSessionOf(`{"type":"system","session_id":"abc"}`), "abc");
-  assert.equal(agentSessionOf("nope"), null);
 });
 
 test("a result event keeps the real usage numbers it reports", () => {

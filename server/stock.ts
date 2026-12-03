@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { blumAccess, blumResolver, blumSearch, isBlumRef, resolveBlumAsset } from "./blum-assets.js";
 import { downloadImage, type ResolveFn } from "./download.js";
-import { designsDir, envFile, reloadDotEnv } from "./paths.js";
+import { envFile, reloadDotEnv } from "./paths.js";
 import { withDesignLock } from "./store.js";
 
 export const STOCK_SERVICES = ["blum", "pexels", "pixabay"] as const;
@@ -85,34 +85,6 @@ export function setStockKey(service: StockService, key: string): Promise<unknown
     if (clean) process.env[name] = clean;
     else delete process.env[name];
   });
-}
-
-// The first Settings version kept keys in <designs>/.settings/keys.json: move
-// them into .env once (never over a key already set), then delete that file.
-// A key in an unexpected format keeps the file so nothing is ever lost.
-export async function migrateLegacyKeys(): Promise<void> {
-  const legacy = path.join(designsDir(), ".settings", "keys.json");
-  let old: Record<string, unknown>;
-  try {
-    old = JSON.parse(fs.readFileSync(legacy, "utf-8")) as Record<string, unknown>;
-  } catch {
-    return; // no legacy file (or unreadable): nothing to move
-  }
-  if (!old || typeof old !== "object") return; // not a key file: leave it alone
-  // Runs at start: a failure here is reported, it never stops the Studio from starting.
-  try {
-    let keep = false;
-    for (const service of STOCK_SERVICES) {
-      const key = typeof old[service] === "string" ? (old[service] as string).trim() : "";
-      if (!key || process.env[ENV_NAMES[service]]) continue;
-      if (isValidStockKey(key)) await setStockKey(service, key);
-      else keep = true;
-    }
-    if (keep) console.error(`[blum] ${legacy}: a key has an unexpected format, kept the file, paste it in Settings`);
-    else fs.unlinkSync(legacy);
-  } catch (e) {
-    console.error(`[blum] ${legacy}: could not move the keys into .env (${(e as Error).message}), kept the file`);
-  }
 }
 
 /* ---- service calls ---- */

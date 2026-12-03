@@ -42,8 +42,6 @@ export function isAllowedFileUrl(url: string): boolean {
 }
 
 export async function guardRenderPage(page: Page, allowedFile?: string): Promise<void> {
-  const assets = path.resolve(assetsDir());
-  const media = path.resolve(mediaDir());
   const extra = allowedFile ? path.resolve(allowedFile) : null;
   await page.route("**/*", async (route) => {
     const url = route.request().url();
@@ -53,7 +51,7 @@ export async function guardRenderPage(page: Page, allowedFile?: string): Promise
     }
     if (url.startsWith("file:")) {
       const p = filePath(url);
-      if (p && (inside(p, assets) || inside(p, media) || (extra !== null && key(p) === key(extra)))) {
+      if (isAllowedFileUrl(url) || (p && extra !== null && key(p) === key(extra))) {
         await route.continue();
       } else {
         await route.abort();

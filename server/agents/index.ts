@@ -19,10 +19,6 @@ export interface AgentInfo {
   error?: string;
 }
 
-export function agentIds(): string[] {
-  return ADAPTERS.map((agent) => agent.id);
-}
-
 export function findAgent(id: string): AgentAdapter | null {
   return ADAPTERS.find((agent) => agent.id === id) ?? null;
 }

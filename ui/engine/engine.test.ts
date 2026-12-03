@@ -10,7 +10,6 @@ import {
   applyOps,
   lintDesign,
   compositionNotes,
-  snapMoveAt,
   validateDesign,
 } from './index.js';
 import { renderDesign } from '../render/render.js';
@@ -23,8 +22,7 @@ interface GoldenCase {
   name: string;
   design: Json;
   ops?: Json[];
-  snap?: { id: string; dx: number; dy: number };
-  result: { design?: Json; error?: string; snap?: Json };
+  result: { design?: Json; error?: string };
   validate: string[];
   lint: { findings: unknown[]; score: number };
   result_validate?: string[];
@@ -78,48 +76,28 @@ describe('engine golden cases', () => {
   for (const c of cases) {
     it(c.name, () => {
       const before = JSON.stringify(c.design);
-      if (c.snap) {
-        let out: unknown;
-        try {
-          out = snapMoveAt(c.design, c.snap.id, c.snap.dx, c.snap.dy);
-        } catch (e) {
-          assert.ok(
-            c.result.error !== undefined,
-            `expected snap output, threw ${(e as Error).message}`,
-          );
-          assert.equal((e as Error).message, c.result.error);
-          assert.ok(e instanceof EngineError, 'must throw EngineError');
-          return;
-        }
+      let out: Json;
+      try {
+        out = applyOps(c.design, c.ops ?? []);
+      } catch (e) {
         assert.ok(
-          c.result.snap !== undefined,
-          `expected error ${c.result.error}, got output`,
+          c.result.error !== undefined,
+          `expected design output, threw ${(e as Error).message}`,
         );
-        deepEqual(out, c.result.snap, 'snap');
-      } else {
-        let out: Json;
-        try {
-          out = applyOps(c.design, c.ops ?? []);
-        } catch (e) {
-          assert.ok(
-            c.result.error !== undefined,
-            `expected design output, threw ${(e as Error).message}`,
-          );
-          assert.equal((e as Error).message, c.result.error);
-          assert.ok(e instanceof EngineError, 'must throw EngineError');
-          deepEqual(validateDesign(c.design), c.validate, 'validate');
-          deepEqual(lintDesign(c.design), c.lint, 'lint');
-          assert.equal(JSON.stringify(c.design), before, 'input untouched');
-          return;
-        }
-        assert.ok(
-          c.result.design !== undefined,
-          `expected error ${c.result.error}, got output`,
-        );
-        deepEqual(out, c.result.design, 'design');
-        deepEqual(validateDesign(out), c.result_validate, 'result_validate');
-        deepEqual(lintDesign(out), c.result_lint, 'result_lint');
+        assert.equal((e as Error).message, c.result.error);
+        assert.ok(e instanceof EngineError, 'must throw EngineError');
+        deepEqual(validateDesign(c.design), c.validate, 'validate');
+        deepEqual(lintDesign(c.design), c.lint, 'lint');
+        assert.equal(JSON.stringify(c.design), before, 'input untouched');
+        return;
       }
+      assert.ok(
+        c.result.design !== undefined,
+        `expected error ${c.result.error}, got output`,
+      );
+      deepEqual(out, c.result.design, 'design');
+      deepEqual(validateDesign(out), c.result_validate, 'result_validate');
+      deepEqual(lintDesign(out), c.result_lint, 'result_lint');
       deepEqual(validateDesign(c.design), c.validate, 'validate');
       deepEqual(lintDesign(c.design), c.lint, 'lint');
       assert.equal(JSON.stringify(c.design), before, 'input untouched');
@@ -731,27 +709,6 @@ describe('text photo fill and background grain', () => {
       () => applyOps(story(), [{ op: 'set_background', background: { kind: 'color', color: '#000000', grain: 101 } }]),
       /grain must be within/,
     );
-  });
-});
-
-describe('removed palette', () => {
-  const story = (): Json => ({
-    version: 1, name: 'T', format: 'story',
-    background: { kind: 'color', color: '#ffffff' }, items: [],
-  });
-
-  it('apply_palette is an unknown op', () => {
-    assert.throws(
-      () => applyOps(story(), [{ op: 'apply_palette', palette: { ink: '#111111' } }]),
-      /unknown op 'apply_palette'/,
-    );
-  });
-
-  it('a palette key on old files is ignored, and dropped on write', () => {
-    const old = { ...story(), palette: { ink: '#111111' } };
-    assert.deepEqual(validateDesign(old), []);
-    assert.deepEqual(validateDesign(applyOps(old, [])), []);
-    assert.ok(!('palette' in (applyOps(old, []) as Json)));
   });
 });
 

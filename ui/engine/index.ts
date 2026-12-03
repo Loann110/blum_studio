@@ -4,19 +4,16 @@ import type { Finding, LintReport } from './lint/lint.js';
 import { applyCase, careScore, compositionNotes as compositionNotesModel, lintModel } from './lint/lint.js';
 import type { Design } from './model.js';
 import { validateModel } from './validate.js';
-import type { Guide, SnapResult } from './geometry.js';
-import { snapMove } from './geometry.js';
 import type { Op } from './ops/op.js';
 import { EngineError } from './errors.js';
 import { applyOpsModel } from './ops/apply.js';
 import { designToJson } from './json/write.js';
-import { findItem } from './ops/lookup.js';
 import { parseDesign } from './json/read.js';
 import { parseOp } from './ops/op.js';
 import { MAX_PAGES, applyPageOp, blankPages, getPage, isPageOp, pageCount, pagesProblems, setPage } from './pages.js';
 
 export { EngineError };
-export type { Design, Finding, Guide, LintReport, Op, SnapResult };
+export type { Design, Finding, LintReport, Op };
 export type { Item, ItemType, Props } from './model.js';
 export {
   CUSTOM,
@@ -41,12 +38,6 @@ export type OpJson = Record<string, unknown>;
 export interface LintJson {
   findings: Finding[];
   score: number;
-}
-
-export interface SnapJson {
-  dx: number;
-  dy: number;
-  guides: Guide[];
 }
 
 type Json = Record<string, unknown>;
@@ -106,17 +97,4 @@ export function lintDesign(design: DesignJson): LintJson {
 // Notes on a finished page (empty band, all centred), added by check_design only.
 export function compositionNotes(design: DesignJson): LintJson['findings'] {
   return eachPage(design, (page, n, many) => compositionNotesModel(page).map((f) => (many ? { ...f, page: n } : f)));
-}
-
-// Snap a drag against siblings and canvas; returns the fixed delta.
-export function snapMoveAt(
-  design: DesignJson,
-  itemId: string,
-  dx: number,
-  dy: number,
-): SnapJson {
-  const doc = parseDesign(design as Json);
-  const it = findItem(doc, itemId);
-  if (!it) throw new EngineError(`unknown item '${itemId}'`);
-  return snapMove(doc, it, dx, dy);
 }

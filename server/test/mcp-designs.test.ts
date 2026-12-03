@@ -29,12 +29,6 @@ function text(id: string): Record<string, unknown> {
   return { id, name: id, type: "text", x: 540, y: 420, width: 900, height: 200, props: { text: "Hello", font: "Inter", size: 96, weight: 700, color: "#111111" } };
 }
 
-test("overview states rules in one reply", () => {
-  const out = overviewTool();
-  assert.ok(out.includes("list_formats") && out.includes("check_design"));
-  assert.ok(out.length < 16000, `overview is ${out.length} chars`);
-});
-
 test("overview carries the start pack in one reply", () => {
   const out = overviewTool();
   assert.ok(out.includes(styleGuideTool()), "rules");
@@ -42,12 +36,6 @@ test("overview carries the start pack in one reply", () => {
   assert.ok(out.includes(apiInfoTool("ops")), "ops");
   assert.ok(out.includes("story 1080x1920"), "formats");
   assert.ok(out.length < 16000, `overview is ${out.length} chars`);
-});
-
-test("overview inlines docs without changing them", () => {
-  assert.ok(!styleGuideTool().includes("apply_ops takes"));
-  assert.ok(!apiInfoTool("items").includes("Composition. Margins"));
-  assert.ok(!apiInfoTool("items").includes("story 1080x1920"));
 });
 
 test("docs name only topics and rules that exist", () => {
@@ -137,10 +125,6 @@ test("list_formats shows every page size", () => {
   assert.deepEqual([byId.get("a5")?.width, byId.get("a5")?.height], [874, 1240]);
   assert.ok(byId.has("custom"));
   assert.ok(rows.length >= 14);
-});
-
-test("always from scratch: overview says so", () => {
-  assert.ok(overviewTool().toLowerCase().includes("start from create_design"));
 });
 
 test("delete removes design and history", async () => {

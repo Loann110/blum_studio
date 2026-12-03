@@ -1,5 +1,4 @@
 // Text measurement in the export page: canvas measureText over our fonts.
-// Replaces blumcore.fit_text_size and the lint font cache.
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -39,42 +38,6 @@ async function measurePage(): Promise<Page> {
     });
   }
   return ready;
-}
-
-// Width of one line in design px, or null when the family is unknown.
-export async function measureLine(
-  text: string,
-  font: string,
-  size: number,
-  weight: number,
-  italic: boolean,
-  letterSpacing: number,
-): Promise<number | null> {
-  if (!text || !(size > 0)) return 0;
-  const p = await measurePage();
-  return p.evaluate(
-    async ([t, family, px, w, style, ls]) => {
-      const canvas = document.getElementById("c") as unknown as {
-        getContext(k: string): CanvasRenderingContext2D;
-      };
-      const ctx = canvas.getContext("2d");
-      // Faces load only when used: load first, an empty result means an unknown family.
-      try {
-        const faces = await document.fonts.load(`${style} ${w} ${px}px "${family}"`, t);
-        if (!faces.length) return null;
-      } catch {
-        return null;
-      }
-      ctx.font = `${style} ${w} ${px}px "${family}"`;
-      try {
-        (ctx as unknown as { letterSpacing: string }).letterSpacing = `${ls}px`;
-      } catch {
-        // older engine: measure without tracking
-      }
-      return ctx.measureText(t).width;
-    },
-    [text, font, size, weight, italic ? "italic" : "normal", letterSpacing] as unknown as string,
-  );
 }
 
 // Greedy word wrap at `maxWidth` (explicit newlines kept): line count and the
@@ -127,31 +90,4 @@ export async function wrapText(
     },
     [text, font, size, weight, italic ? "italic" : "normal", letterSpacing, maxWidth] as unknown as string,
   );
-}
-
-// Largest size <= start whose single line fits max_width (same bisection as C++).
-export async function fitTextSize(
-  text: string,
-  font: string,
-  startSize: number,
-  weight: number,
-  style: string,
-  letterSpacing: number,
-  maxWidth: number,
-): Promise<number | null> {
-  if (!(startSize > 0) || !(maxWidth > 0)) return startSize;
-  const italic = style === "italic";
-  const full = await measureLine(text, font, startSize, weight, italic, letterSpacing);
-  if (full === null) return null;
-  if (full <= maxWidth) return startSize;
-  let lo = 1;
-  let hi = startSize;
-  for (let i = 0; i < 24; i++) {
-    const mid = (lo + hi) / 2;
-    const w = await measureLine(text, font, mid, weight, italic, letterSpacing);
-    if (w === null) return hi;
-    if (w <= maxWidth) lo = mid;
-    else hi = mid;
-  }
-  return Math.floor(lo * 2) / 2;
 }

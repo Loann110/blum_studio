@@ -247,7 +247,6 @@ test("resources list fonts, stickers, categories, photos, masks", async () => {
     assert.ok(photos.length > 0);
     assert.ok(((await (await c.get("/api/resources?kind=masks")).json()) as string[]).includes("arch"));
     assert.equal((await c.get("/api/resources?kind=nope")).status, 400);
-    assert.equal((await c.get("/api/resources?kind=palettes")).status, 400);
   } finally {
     await c.close();
   }

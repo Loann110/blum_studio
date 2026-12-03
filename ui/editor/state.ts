@@ -103,12 +103,6 @@ export function previewProps(state: EditorState, id: string, props: Record<strin
   if (it) it.props = { ...(it.props ?? {}), ...props };
 }
 
-export function selectedItems(state: EditorState): DesignItem[] {
-  return state.selection
-    .map((id) => findItem(state.design, id))
-    .filter((it): it is DesignItem => it !== null);
-}
-
 export function selectedToplevel(state: EditorState): DesignItem[] {
   const ids = new Set(state.selection);
   return topItems(state.design).filter((it) => ids.has(it.id));

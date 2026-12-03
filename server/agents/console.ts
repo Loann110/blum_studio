@@ -336,12 +336,3 @@ export function agyParser(): (line: string, now?: number) => ConsoleEvent | null
     return null;
   };
 }
-
-export function agentSessionOf(line: string): string | null {
-  try {
-    const parsed = JSON.parse(line) as { session_id?: unknown };
-    return typeof parsed?.session_id === "string" ? parsed.session_id : null;
-  } catch {
-    return null;
-  }
-}

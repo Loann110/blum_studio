@@ -8,7 +8,7 @@ import { getPage, pageCount, pageOf } from "../../ui/engine/index.js";
 import { getOrLaunchBrowser } from "./browser.js";
 import { guardRenderPage } from "./guard.js";
 import { assetsDir, designsDir, fontsDir, mediaDir, renderBundle, renderCss, renderFontsCss } from "../paths.js";
-import { designPath, getDesign, tmpFile, type Design } from "../store.js";
+import { getDesign, tmpFile, type Design } from "../store.js";
 
 // file:///C:/x on Windows and file:///tmp/x on Linux: "file:///" + path gave four slashes there.
 export function fileUrl(p: string): string {
@@ -95,9 +95,3 @@ export function pngPath(id: string, design: Design, page: number): string {
   return path.join(designsDir(), pageCount(design) > 1 ? `${id}-p${page}.png` : `${id}.png`);
 }
 
-// Screenshot one design dict.
-export async function exportPngDesign(design: Design, out?: string | null): Promise<string> {
-  return screenshotDesign(design, out ?? null, 1200);
-}
-
-export { designPath };

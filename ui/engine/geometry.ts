@@ -18,19 +18,6 @@ export interface Box {
   maxY: number;
 }
 
-export interface Guide {
-  vertical: boolean;
-  at: number;
-  from: number;
-  to: number;
-}
-
-export interface SnapResult {
-  dx: number;
-  dy: number;
-  guides: Guide[];
-}
-
 function rotatePoint(p: Point, center: Point, angleDeg: number): Point {
   const a = (angleDeg * Math.PI) / 180;
   const c = Math.cos(a);
@@ -164,70 +151,4 @@ export function inside(inner: Box, outer: Box): boolean {
     inner.minX >= outer.minX && inner.minY >= outer.minY &&
     inner.maxX <= outer.maxX && inner.maxY <= outer.maxY
   );
-}
-
-/* ---- snapping ---- */
-
-export function snapMove(
-  doc: Design,
-  moving: Item,
-  dx: number,
-  dy: number,
-  kSnapPx = 8,
-): SnapResult {
-  const xs = [0, canvasWidth(doc) / 2, canvasWidth(doc)];
-  const ys = [0, canvasHeight(doc) / 2, canvasHeight(doc)];
-  const safe = safeBox(doc);
-  xs.push(safe.minX, safe.maxX);
-  ys.push(safe.minY, safe.maxY);
-  for (const other of doc.items) {
-    if (!other || other.id === moving.id || !other.visible) continue;
-    const b = boundingBox(other);
-    xs.push(b.minX, (b.minX + b.maxX) / 2, b.maxX);
-    ys.push(b.minY, (b.minY + b.maxY) / 2, b.maxY);
-  }
-
-  const moved: Item = { ...moving, x: moving.x + dx, y: moving.y + dy };
-  const m = boundingBox(moved);
-  const mxs = [m.minX, (m.minX + m.maxX) / 2, m.maxX];
-  const mys = [m.minY, (m.minY + m.maxY) / 2, m.maxY];
-
-  const out: SnapResult = { dx, dy, guides: [] };
-  let bestX = kSnapPx + 1;
-  let bestY = kSnapPx + 1;
-  let lineX = 0;
-  let lineY = 0;
-  for (const mx of mxs) {
-    for (const tx of xs) {
-      const d = Math.abs(mx - tx);
-      if (d < bestX) {
-        bestX = d;
-        out.dx = dx + (tx - mx);
-        lineX = tx;
-      }
-    }
-  }
-  for (const my of mys) {
-    for (const ty of ys) {
-      const d = Math.abs(my - ty);
-      if (d < bestY) {
-        bestY = d;
-        out.dy = dy + (ty - my);
-        lineY = ty;
-      }
-    }
-  }
-  const h = canvasHeight(doc);
-  const w = canvasWidth(doc);
-  if (bestX <= kSnapPx) {
-    out.guides.push({ vertical: true, at: lineX, from: 0, to: h });
-  } else {
-    out.dx = dx;
-  }
-  if (bestY <= kSnapPx) {
-    out.guides.push({ vertical: false, at: lineY, from: 0, to: w });
-  } else {
-    out.dy = dy;
-  }
-  return out;
 }
