@@ -5,23 +5,13 @@
 <h1 align="center">Blum Studio</h1>
 
 <p align="center">
-  <b>The MCP server that turns your AI agent into a designer.</b>
+  <b>Ask your AI agent for a design. Get a file you can edit, not a picture.</b>
 </p>
 
-<table align="center">
-  <tr>
-    <td align="center"><b>01</b></td>
-    <td>Ask Claude, Codex, Cursor or any MCP client for a story, a post, a poster, a CV or any other 2D design.</td>
-  </tr>
-  <tr>
-    <td align="center"><b>02</b></td>
-    <td>It builds the design, looks at it, checks it and exports it.</td>
-  </tr>
-  <tr>
-    <td align="center"><b>03</b></td>
-    <td>The visual editor lets you revisit saved designs and their layers, refine them, or create entirely by hand.</td>
-  </tr>
-</table>
+<p align="center">
+  Blum Studio is an MCP server with a visual editor. Your agent lays out a real page with real text,<br>
+  looks at it, checks it and exports it. You open the same file and change anything you like.
+</p>
 
 <p align="center">
   <img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-2b2f36?style=flat-square">
@@ -33,8 +23,18 @@
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-offline-2f4f7f?style=flat-square">
 </p>
 
+```sh
+npx blum-studio
+```
+
+<p align="center">
+  Node.js 20 is the only requirement, with no account to create. Your design files stay on your disk.<br>
+  API keys are optional: they only add <a href="#stock-photos">stock photo search</a>.
+</p>
+
 <p align="center">
   <a href="#get-started"><b>Get started</b></a> ·
+  <a href="#why-not-an-image-generator">Why</a> ·
   <a href="#works-with-any-agent">Supported agents</a> ·
   <a href="#built-for-agents">MCP tools</a> ·
   <a href="#roadmap">Roadmap</a> ·
@@ -49,32 +49,54 @@
   <sub>The twelve examples that ship with Blum Studio. Every one is an editable file you can open, change and export.</sub>
 </p>
 
-<br>
+## Why not an image generator?
+
+An image generator hands you pixels. When the date is wrong or a word is misspelt, the only fix is another prompt, and the next picture is a different one. Blum Studio gives your agent the tools a designer works with, so what comes back is a layout.
+
+| | Image generator | Blum Studio |
+|---|---|---|
+| **Text** | Painted into the image | Real text in real fonts, spelt the way you wrote it |
+| **A change** | Prompt again and hope | Every element is a layer: retype it, move it, swap the photo |
+| **Size** | A fixed ratio | The exact page: story, post, A4, US Letter or any size |
+| **Print** | A bitmap | A vector PDF with selectable text |
+| **Quality** | You judge by eye | The agent measures contrast and overflow before it exports |
+
+It is free and open source, and it runs on the agent you already use: no second subscription and no image credits.
+
+## What you get
 
 <table>
   <tr>
     <td width="25%" valign="top">
-      <h3>🤖 An MCP server</h3>
-      20 tools for Claude, Codex, Cursor or any MCP client, from the terminal or the desktop app you already use.
+      <h3>An MCP server</h3>
+      20 tools for Claude, Codex, Antigravity, Cursor or any MCP client, from the terminal or the desktop app you already use.
     </td>
     <td width="25%" valign="top">
-      <h3>🎨 With an editor</h3>
-      Open saved designs and their layers, refine the agent's work, or make your own with snapping, photo masks, cut-outs, curved text, patterns and filters.
+      <h3>An editor</h3>
+      Open any design and its layers, refine the agent's work, or make your own with snapping, photo masks, cut-outs, curved text, patterns and filters.
     </td>
     <td width="25%" valign="top">
-      <h3>🔍 It checks its work</h3>
-      Contrast, overflow with the real fonts, safe zones, and a care score from 0 to 100.
+      <h3>A design check</h3>
+      Contrast against the pixels behind each text, overflow with the real fonts, safe zones, and a care score from 0 to 100.
     </td>
     <td width="25%" valign="top">
-      <h3>🖨️ Screen and print</h3>
-      Stories, posts, CVs, A3 to A6, US Letter, DL flyers or any size. PNG and vector PDF.
+      <h3>Screen and print</h3>
+      Stories, posts, CVs, A3 to A6, US Letter, DL flyers or any size, on one page or several. PNG and vector PDF.
     </td>
   </tr>
 </table>
 
+And the material to build with: 59 font families, 3,700 stickers and icons, 145 photos, 13 textures and twelve example designs.
+
 ## From your terminal
 
-Blum Studio is not an app you have to learn: it is a set of tools your agent calls. Connect it once, then ask for a design in Claude Code, Codex or any MCP client, right in your terminal. The agent picks a photo, lays out the page, looks at a preview, fixes what it sees and exports the file.
+Blum Studio is not an app you have to learn: it is a set of tools your agent calls. Connect it once, then ask in plain words, in Claude Code, Codex or any MCP client:
+
+> A story for the opening of our coffee bar on Saturday, with a photo.<br>
+> The title is too small, and add the address at the bottom.<br>
+> Now the same as an A5 flyer, exported as a PDF for the printer.
+
+The agent picks a photo, lays out the page, looks at a preview, fixes what it sees and exports the file.
 
 <p align="center">
   <img src="docs/terminal.jpg" width="100%" alt="A Claude Code session in a terminal: three prompts ask for a coffee bar opening story, a better layout and the address; the agent calls Blum Studio tools (create_design, apply_ops, preview, check_design, export_png) and exports kumo.png, shown on the right">
@@ -84,8 +106,8 @@ Blum Studio is not an app you have to learn: it is a set of tools your agent cal
 
 ## How it works
 
-1. **Describe it and add your files.** Ask your agent wherever you already use it: in the terminal with Claude Code or Codex, in Cursor, in Claude Desktop, or on Blum's own Create page. On Create, attach your photos or documents; the agent can place images in the design and read documents for context.
-2. **Watch it get built.** The agent creates the design, places the photo, sets the type, then looks at a preview and fixes what it sees.
+1. **Describe it and add your files.** Ask your agent wherever you already use it: in the terminal with Claude Code or Codex, in Cursor, in Claude Desktop, or on Blum's own Create page. On Create, attach your photos or documents and choose the agent and its model; the agent can place images in the design and read documents for context.
+2. **Watch it get built.** The agent creates the design, places the photo, sets the type, then looks at a preview and fixes what it sees. The editor and the gallery follow every change live.
 3. **Take it from there.** Open the same design in the editor, change anything, upload more images if you like, and export a PNG or a print-ready PDF.
 
 <table>
@@ -107,9 +129,20 @@ Blum Studio is not an app you have to learn: it is a set of tools your agent cal
   <sub>The gallery refreshes live while an agent works.</sub>
 </p>
 
+## It checks its own work
+
+An agent that cannot see its page ships white text on a pale photo. Blum Studio gives it eyes and a second opinion: `preview` returns the rendered page as an image, and `check_design` reads the same pixels and reports what a careful designer would catch.
+
+- **Contrast**, measured on what is really behind the letters, a photo included.
+- **Overflow**, measured with the real fonts, so a title that wraps past its box is found before the export.
+- **Safe zones** for each format, such as the bars a story hides, and text too small to read on a phone or once printed.
+- **Layout**: texts on top of each other, a text covered by a picture, more than two font families.
+
+Each finding names the item and the number that was measured, and the whole design gets a care score from 0 to 100. The editor's Review panel shows the same findings for the designs you make by hand.
+
 ## Not just social posts
 
-Text-heavy documents are first-class: columns, bullet lists, justified paragraphs, real fonts measured for overflow, and a vector PDF at the exact page size. Both CVs below are examples you can open and make your own.
+Text-heavy documents are first-class: columns, bullet lists, justified paragraphs, real fonts measured for overflow, and a vector PDF at the exact page size. A design can hold several pages (the two sides of a flyer, a brochure, a deck): the agent builds them page by page, and the PDF holds them all. Both CVs below are examples you can open and make your own.
 
 <p align="center">
   <img src="docs/cvs.jpg" width="80%" alt="Two A4 CVs made with Blum Studio: a two-column product designer CV and a data engineer CV with a timeline and key figures">
@@ -133,6 +166,7 @@ Blum Studio is a standard MCP server over stdio. It is not tied to one model or 
 | Claude Code | One click in **Settings**, or `npm run connect` |
 | Claude Desktop | One click in **Settings**, or `npm run connect` |
 | Codex CLI | One click in **Settings** |
+| Antigravity CLI | One click in **Settings** |
 | Muse | One click in **Settings** |
 | Cursor, Windsurf, Gemini CLI, VS Code and other MCP clients | Add the server to the client's MCP config (below) |
 
@@ -160,14 +194,14 @@ The MCP server gives an agent what a designer needs: a way to look at its work, 
 | Tool | What it does |
 |---|---|
 | `overview`, `style_guide`, `api_info` | Read first: the design rules, and complete examples of every item. |
-| `list_formats`, `create_design` | Pick a page size and start a design. |
-| `apply_ops`, `undo`, `redo` | Edit in validated batches: add, update, group, align, background. |
+| `list_formats`, `create_design` | Pick a page size and start a design, of one page or several. |
+| `apply_ops`, `undo`, `redo` | Edit a page in validated batches: add, update, group, align, background. Add, copy, move and remove pages. |
 | `get_design`, `list_designs`, `delete_draft` | Read and manage designs. |
-| `preview`, `preview_board` | Look at the result, or zoom into a region. |
-| `check_design`, `polish_score` | Find contrast, overflow and layout problems. |
+| `preview`, `preview_board` | Look at a page, zoom into a region, or see every page side by side. |
+| `check_design`, `polish_score` | Find contrast, overflow and layout problems, on every page. |
 | `list_resources`, `import_image` | Fonts, stickers, photos and [stock images](#stock-photos); import an image and cut out its subject. |
 | `draw_svg` | **SVG workshop**: draw an icon or a custom shape as an editable vector, checked against a strict allowlist, and get a preview back in the same call. |
-| `export_png`, `export_pdf` | Export at the page's real size. |
+| `export_png`, `export_pdf` | Export at the page's real size: one page as PNG, every page in one PDF. |
 
 Every argument is validated. A bad call gets back a message that says what to fix, never a crash.
 
@@ -212,7 +246,7 @@ Settings writes the keys to a `.env` file next to your designs folder (the repo 
 
 > [!IMPORTANT]
 > Blum Studio is young. The editor, the MCP server and the exports are tested, but expect rough edges.
-> - Every MCP agent can design through Blum. The in-app Create page launches Claude Code for now, because it is the only CLI that can be limited to the Blum tools from the command line.
+> - Every MCP agent can design through Blum. The in-app Create page launches Claude Code or Antigravity, the two CLIs it can limit to the Blum tools for one run.
 > - It runs on your machine and listens on `127.0.0.1` only. It is not built to be exposed on a network.
 
 **Photos.** The example designs and the photo catalogue use images hosted on [Unsplash](https://unsplash.com), so they need a connection the first time they load. Searching and importing [stock images](#stock-photos) needs one too. Everything else works offline.
