@@ -36,6 +36,7 @@ export function withDesignLock<T>(id: string, fn: () => Promise<T> | T): Promise
 const LOCK_WAIT_MS = 30000;
 const LOCK_STALE_MS = 10000;
 const LOCK_LIVE_STALE_MS = 60000;
+const LOCK_BEAT_MS = 5000;
 
 function lockPath(id: string): string {
   // Raw ids from HTTP URLs must not walk out of designs/.
@@ -137,9 +138,20 @@ async function withFileLock<T>(id: string, fn: () => Promise<T> | T): Promise<T>
     await new Promise((r) => setTimeout(r, wait));
     wait = Math.min(wait * 2, 200);
   }
+  // A slow holder (text measuring, an export) keeps its claim fresh, so the minute a live owner is trusted never
+  // runs out under it.
+  const beat = setInterval(() => {
+    if (readClaim(file).claim?.nonce !== mine.nonce) return;
+    try {
+      fs.writeFileSync(file, JSON.stringify({ ...mine, at: Date.now() }));
+    } catch {
+      // the next beat tries again
+    }
+  }, LOCK_BEAT_MS);
   try {
     return await fn();
   } finally {
+    clearInterval(beat);
     // Release only our own claim, so a stale recovery's fresh lock survives us.
     if (readClaim(file).claim?.nonce === mine.nonce) {
       for (let i = 0; i < 8; i++) {

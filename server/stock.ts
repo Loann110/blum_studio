@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { blumAccess, blumResolver, blumSearch, isBlumRef, resolveBlumAsset } from "./blum-assets.js";
 import { downloadImage, type ResolveFn } from "./download.js";
-import { designsDir, envFile } from "./paths.js";
+import { designsDir, envFile, reloadDotEnv } from "./paths.js";
 import { withDesignLock } from "./store.js";
 
 export const STOCK_SERVICES = ["blum", "pexels", "pixabay"] as const;
@@ -45,8 +45,9 @@ export function isValidStockKey(key: string): boolean {
   return /^[A-Za-z0-9_-]{8,200}$/.test(key);
 }
 
-// .env is loaded at start (loadDotEnv) and kept in step on every save.
+// .env is loaded at start (loadDotEnv) and read again here, so a key saved in Settings reaches a running agent.
 export function readKeys(): Record<StockService, string> {
+  reloadDotEnv([...Object.values(ENV_NAMES), "BLUM_ASSETS_URL"]);
   return {
     blum: (process.env.BLUM_ASSETS_API_KEY ?? "").trim(),
     pexels: (process.env.PEXELS_API_KEY ?? "").trim(),
@@ -97,20 +98,42 @@ export async function migrateLegacyKeys(): Promise<void> {
   } catch {
     return; // no legacy file (or unreadable): nothing to move
   }
-  let keep = false;
-  for (const service of STOCK_SERVICES) {
-    const key = typeof old[service] === "string" ? (old[service] as string).trim() : "";
-    if (!key || process.env[ENV_NAMES[service]]) continue;
-    if (isValidStockKey(key)) await setStockKey(service, key);
-    else keep = true;
+  if (!old || typeof old !== "object") return; // not a key file: leave it alone
+  // Runs at start: a failure here is reported, it never stops the Studio from starting.
+  try {
+    let keep = false;
+    for (const service of STOCK_SERVICES) {
+      const key = typeof old[service] === "string" ? (old[service] as string).trim() : "";
+      if (!key || process.env[ENV_NAMES[service]]) continue;
+      if (isValidStockKey(key)) await setStockKey(service, key);
+      else keep = true;
+    }
+    if (keep) console.error(`[blum] ${legacy}: a key has an unexpected format, kept the file, paste it in Settings`);
+    else fs.unlinkSync(legacy);
+  } catch (e) {
+    console.error(`[blum] ${legacy}: could not move the keys into .env (${(e as Error).message}), kept the file`);
   }
-  if (keep) console.error(`[blum] ${legacy}: a key has an unexpected format, kept the file; paste it in Settings`);
-  else fs.unlinkSync(legacy);
 }
 
 /* ---- service calls ---- */
 
 // Tests point these at a local server; the defaults are the official hosts.
+const STOCK_TIMEOUT_MS = 15000;
+
+// Every call to a photo service: one that hangs costs the agent 15 s, not the whole call.
+export function stockFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(STOCK_TIMEOUT_MS) }).catch((e: Error) => {
+    throw e.name === "TimeoutError" ? new Error(`no answer in ${STOCK_TIMEOUT_MS / 1000} s`) : e;
+  });
+}
+
+// 401 and 403 mean a wrong key. Pixabay says it with a 400 "Invalid or missing API key".
+async function refuseFailed(res: Response): Promise<void> {
+  if (res.status === 401 || res.status === 403) throw new InvalidStockKey("invalid key");
+  if (res.status === 400 && /key/i.test(await res.text())) throw new InvalidStockKey("invalid key");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
 function pexelsBase(): string {
   return process.env.PEXELS_API_BASE ?? "https://api.pexels.com/v1";
 }
@@ -122,9 +145,8 @@ function pixabayBase(): string {
 async function pexelsSearch(key: string, query: string, perPage: number): Promise<StockPhoto[]> {
   // Docs: https://www.pexels.com/api/documentation/#photos-search
   const url = `${pexelsBase()}/search?query=${encodeURIComponent(query)}&per_page=${perPage}`;
-  const res = await fetch(url, { headers: { Authorization: key } });
-  if (res.status === 401 || res.status === 403) throw new InvalidStockKey("invalid key");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const res = await stockFetch(url, { headers: { Authorization: key } });
+  await refuseFailed(res);
   const body = (await res.json()) as { photos?: Array<Record<string, unknown>> };
   return (body.photos ?? []).map((p) => {
     const src = (p.src ?? {}) as Record<string, unknown>;
@@ -144,9 +166,8 @@ async function pexelsSearch(key: string, query: string, perPage: number): Promis
 async function pixabaySearch(key: string, query: string, perPage: number): Promise<StockPhoto[]> {
   // Docs: https://pixabay.com/api/docs/
   const url = `${pixabayBase()}/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(query)}&image_type=photo&safesearch=true&per_page=${perPage}`;
-  const res = await fetch(url);
-  if (res.status === 401 || res.status === 403) throw new InvalidStockKey("invalid key");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const res = await stockFetch(url);
+  await refuseFailed(res);
   const body = (await res.json()) as { hits?: Array<Record<string, unknown>> };
   return (body.hits ?? []).map((h) => ({
     id: `pixabay:${String(h.id)}`,
@@ -168,21 +189,31 @@ export async function searchStockPhotos(query: string): Promise<StockSearchResul
   const keys = readKeys();
   const rows: StockPhoto[] = [];
   const notes: string[] = [];
-  const tryService = async (service: StockService, call: () => Promise<StockPhoto[]>): Promise<void> => {
+  const tryService = async (service: StockService, call: () => Promise<StockPhoto[]>): Promise<StockPhoto[]> => {
     try {
-      rows.push(...(await call()));
+      return await call();
     } catch (e) {
       notes.push(`${service} unavailable: ${(e as Error).message}`);
+      return [];
     }
   };
-  // The Blum Labs library first.
-  await tryService("blum", async () => {
-    const access = blumAccess();
-    return access ? blumSearch(access, query, 10) : [];
-  });
-  if (keys.pexels) await tryService("pexels", () => pexelsSearch(keys.pexels, query, 10));
-  if (keys.pixabay) await tryService("pixabay", () => pixabaySearch(keys.pixabay, query, 10));
-  return { rows, notes };
+  let access: ReturnType<typeof blumAccess> | Error;
+  try {
+    access = blumAccess();
+  } catch (e) {
+    access = e as Error; // an address that cannot be used becomes the service's note
+  }
+  if (!access && !keys.pexels && !keys.pixabay) {
+    notes.push("no stock photo service is set: paste a Blum Assets, Pexels or Pixabay key in Settings");
+    return { rows, notes };
+  }
+  // Asked together, kept in order: the Blum Labs library first.
+  const found = await Promise.all([
+    access ? tryService("blum", async () => { if (access instanceof Error) throw access; return blumSearch(access, query, 10); }) : [],
+    keys.pexels ? tryService("pexels", () => pexelsSearch(keys.pexels, query, 10)) : [],
+    keys.pixabay ? tryService("pixabay", () => pixabaySearch(keys.pixabay, query, 10)) : [],
+  ]);
+  return { rows: found.flat(), notes };
 }
 
 // One tiny search proves the key: 401/403 mean it is wrong.
@@ -220,9 +251,8 @@ export async function resolveStockPhoto(ref: string): Promise<ResolvedStock> {
 
 async function resolvePexels(id: string, key: string): Promise<ResolvedStock> {
   // Docs: https://www.pexels.com/api/documentation/#photos-get-specific
-  const res = await fetch(`${pexelsBase()}/photos/${encodeURIComponent(id)}`, { headers: { Authorization: key } });
-  if (res.status === 401 || res.status === 403) throw new InvalidStockKey("invalid key");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const res = await stockFetch(`${pexelsBase()}/photos/${encodeURIComponent(id)}`, { headers: { Authorization: key } });
+  await refuseFailed(res);
   const p = (await res.json()) as Record<string, unknown>;
   const src = (p.src ?? {}) as Record<string, unknown>;
   return {
@@ -234,9 +264,8 @@ async function resolvePexels(id: string, key: string): Promise<ResolvedStock> {
 
 async function resolvePixabay(id: string, key: string): Promise<ResolvedStock> {
   // Docs: https://pixabay.com/api/docs/
-  const res = await fetch(`${pixabayBase()}/?key=${encodeURIComponent(key)}&id=${encodeURIComponent(id)}`);
-  if (res.status === 401 || res.status === 403) throw new InvalidStockKey("invalid key");
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const res = await stockFetch(`${pixabayBase()}/?key=${encodeURIComponent(key)}&id=${encodeURIComponent(id)}`);
+  await refuseFailed(res);
   const body = (await res.json()) as { hits?: Array<Record<string, unknown>> };
   const h = (body.hits ?? [])[0];
   if (!h) throw new Error("photo not found");

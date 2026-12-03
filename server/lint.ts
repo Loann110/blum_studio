@@ -57,7 +57,10 @@ async function overflows(item: Json): Promise<boolean | null> {
     width,
   ).catch(() => null); // no browser: keep the engine estimate rather than losing the whole lint
   if (wrap === null) return null;
-  const height = wrap.lines * size * Number(p.lineHeight ?? 1.2);
+  // Visible ink: the leading below the last line paints nothing, so a one-line box may be as short as the font size
+  // (with a line height under 1 the lines themselves are the shorter bound).
+  const lineHeight = Number(p.lineHeight ?? 1.2);
+  const height = Math.min(wrap.lines * size * lineHeight, (wrap.lines - 1) * size * lineHeight + size);
   return wrap.widest > width * 1.02 || height > Number(item.height ?? 0) * 1.05;
 }
 

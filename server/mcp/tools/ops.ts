@@ -62,6 +62,42 @@ function rejectSilentShapes(ops: Op[]): string | null {
   return null;
 }
 
+const PAGE_OPS = ["add_page", "remove_page", "move_page"];
+
+// Item ops name their page by its number after the batch, so a page op may not renumber pages under them.
+function pageOpAfterItemOp(ops: Op[]): string | null {
+  const firstItem = ops.findIndex((o) => !PAGE_OPS.includes(String(o.op)));
+  const lastPage = ops.map((o) => PAGE_OPS.includes(String(o.op))).lastIndexOf(true);
+  if (firstItem === -1 || lastPage < firstItem) return null;
+  return toolError(`ops[${lastPage}] '${String(ops[lastPage].op)}' comes after an item op: put page ops first in the batch, or send them alone`);
+}
+
+// The batch again, with each fitted text's measured height set right after its last add or update (before the
+// batch for a text it only moves), so arranges stack true sizes and later ops such as group keep their effect.
+function withHeights(ops: Op[], heights: Map<string, number>): Op[] {
+  const last = new Map<string, number>();
+  ops.forEach((o, i) => {
+    const id = o.op === "add" ? (o.item as Op | undefined)?.id : o.op === "update" ? o.id : undefined;
+    if (typeof id === "string" && heights.has(id)) last.set(id, i);
+  });
+  const set = (id: string): Op => ({ op: "update", id, patch: { height: heights.get(id) } });
+  const out: Op[] = [...heights.keys()].filter((id) => !last.has(id)).map(set);
+  ops.forEach((o, i) => {
+    out.push(o);
+    for (const [id, at] of last) if (at === i) out.push(set(id));
+  });
+  return out;
+}
+
+function heightsOf(items: unknown, ids: Set<string>, out = new Map<string, number>()): Map<string, number> {
+  for (const it of (items as Op[]) ?? []) {
+    if (!it || typeof it !== "object") continue;
+    if (ids.has(String(it.id)) && it.locked !== true) out.set(String(it.id), Number(it.height));
+    heightsOf(it.items ?? it.children, ids, out);
+  }
+  return out;
+}
+
 // Item ids of a page, or none when the design has no such page (yet).
 function idsOn(design: Record<string, unknown>, page: number): Set<string> {
   return page <= pageCount(design) ? walkIds(getPage(design, page).items) : new Set<string>();
@@ -78,6 +114,8 @@ export async function applyOpsTool(id: unknown, ops: unknown, page: unknown = 1)
   const rejected = rejectSilentShapes(ops as Op[]);
   if (rejected) return rejected;
   if (typeof page !== "number" || !Number.isInteger(page) || page < 1) return toolError("page must be a page number, from 1");
+  const misordered = pageOpAfterItemOp(ops as Op[]);
+  if (misordered) return misordered;
   return withDesignLock(id as string, async () => {
     // Re-read inside the lock: the editor may have saved since loadDesign.
     const fresh = loadDesign(id);
@@ -91,13 +129,13 @@ export async function applyOpsTool(id: unknown, ops: unknown, page: unknown = 1)
     }
     const onPage = page <= pageCount(updated);
     const ids = touchedIds(ops as Op[], before, idsOn(updated, page));
-    // touched texts take their measured height; the batch's arranges then run again on the true sizes.
-    // The page shares its items with the design, so the fitted heights land in `updated`.
+    // Touched texts take their measured height. The page shares its items with the design, so the fitted heights
+    // land in `updated`. A batch with arranges then runs again from the start on the true sizes.
     const texts = onPage ? await fitTexts(getPage(updated, page), ids) : {};
-    const arranges = (ops as Op[]).filter((o) => o.op === "arrange");
-    if (Object.keys(texts).length && arranges.length) {
+    if (Object.keys(texts).length && (ops as Op[]).some((o) => o.op === "arrange")) {
+      const heights = heightsOf(getPage(updated, page).items, new Set(Object.keys(texts)));
       try {
-        updated = applyOps(updated, arranges, page) as Record<string, unknown>;
+        updated = applyOps(fresh.design as Record<string, unknown>, withHeights(ops as Op[], heights), page) as Record<string, unknown>;
       } catch (e) {
         return toolError(`${(e as Error).message} (nothing was applied)`);
       }
@@ -112,9 +150,14 @@ export async function applyOpsTool(id: unknown, ops: unknown, page: unknown = 1)
     const reply: Record<string, unknown> = { ok: true, ids };
     if (Object.keys(texts).length) reply.texts = texts;
     // A batch that added, removed or moved pages says how many the design has now.
-    if ((ops as Op[]).some((o) => ["add_page", "remove_page", "move_page"].includes(String(o.op)))) reply.pages = pageCount(updated);
+    if ((ops as Op[]).some((o) => PAGE_OPS.includes(String(o.op)))) reply.pages = pageCount(updated);
     return JSON.stringify(reply);
   });
+}
+
+// Undo and redo answer with each page's item ids, not the whole design: get_design reads it when needed.
+function idsByPage(design: Record<string, unknown>): string[][] {
+  return Array.from({ length: pageCount(design) }, (_, i) => (getPage(design, i + 1).items as Array<{ id: string }>).map((it) => it.id));
 }
 
 export async function undoTool(id: unknown): Promise<string> {
@@ -126,13 +169,13 @@ export async function undoTool(id: unknown): Promise<string> {
     const fresh = loadDesign(id);
     if (fresh.err) return fresh.err;
     const previous = historyFor(id as string).undo(fresh.design as Record<string, unknown>);
-    if (!previous) return JSON.stringify({ design: fresh.design, undone: false });
+    if (!previous) return JSON.stringify({ undone: false, ids_by_page: idsByPage(fresh.design as Record<string, unknown>) });
     try {
       saveDesign(id as string, previous);
     } catch (e) {
       return toolError(`could not save: ${(e as Error).message}`);
     }
-    return JSON.stringify({ design: previous, undone: true });
+    return JSON.stringify({ undone: true, ids_by_page: idsByPage(previous) });
   });
 }
 
@@ -145,12 +188,12 @@ export async function redoTool(id: unknown): Promise<string> {
     const fresh = loadDesign(id);
     if (fresh.err) return fresh.err;
     const following = historyFor(id as string).redo(fresh.design as Record<string, unknown>);
-    if (!following) return JSON.stringify({ design: fresh.design, redone: false });
+    if (!following) return JSON.stringify({ redone: false, ids_by_page: idsByPage(fresh.design as Record<string, unknown>) });
     try {
       saveDesign(id as string, following);
     } catch (e) {
       return toolError(`could not save: ${(e as Error).message}`);
     }
-    return JSON.stringify({ design: following, redone: true });
+    return JSON.stringify({ redone: true, ids_by_page: idsByPage(following) });
   });
 }

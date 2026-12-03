@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { closeTo, liveServer, pixelAt, pngSize, useTempDesigns } from "./helpers.js";
 import { renderHtml } from "../export/png.js";
 import { createDesign, getDesign } from "../store.js";
-import { closeBrowser } from "../export/browser.js";
+import { closeBrowser, getOrLaunchBrowser } from "../export/browser.js";
 
 useTempDesigns("export");
 after(() => closeBrowser());
@@ -35,6 +35,32 @@ test("render html has the stage", () => {
   assert.ok(html.includes("blum-stage"));
   assert.ok(html.includes("Hello"));
   assert.ok(html.includes("BlumRender"));
+});
+
+test("a text holding script markup is drawn as text, it never breaks the page", async () => {
+  const design = sample();
+  (design.items as Array<{ props: { text: string } }>)[0].props.text = "a <!--<script> b </script> c";
+  const page = await (await getOrLaunchBrowser()).newPage();
+  try {
+    await page.setContent(renderHtml(design), { waitUntil: "load" });
+    const text = await page.evaluate(() => document.getElementById("stage")?.textContent ?? "");
+    assert.ok(text.includes("a <!--<script> b </script> c"), text);
+  } finally {
+    await page.close();
+  }
+});
+
+test("a design id that walks out of designs/ is refused", async () => {
+  const c = await liveServer();
+  try {
+    for (const id of ["..%2F..%2Fpackage", "..%5C..%5Cpackage"]) {
+      const res = await c.get(`/api/designs/${id}`);
+      assert.equal(res.status, 400, id);
+      assert.ok(res.text.includes("bad design id"), res.text);
+    }
+  } finally {
+    await c.close();
+  }
 });
 
 test("gallery api lists and gets designs", async () => {

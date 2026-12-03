@@ -14,7 +14,9 @@ import { tmpFile, type Design } from "../store.js";
 type Json = Record<string, unknown>;
 export type InkFinding = { check: string; level: string; item: string; message: string };
 type Box = { x: number; y: number; x2: number; y2: number };
-type Mask = { w: number; m: number[]; n: number; alpha: number; box: Box | null };
+type Mask = { w: number; m: Uint8Array; n: number; alpha: number; box: Box | null };
+// What the page sends back: the mask as base64, since a plain array of millions of numbers takes seconds to cross.
+type PackedMask = Omit<Mask, "m"> & { m: string };
 
 function index(items: unknown, out: Map<string, Json>): void {
   for (const it of (items as Json[]) ?? []) {
@@ -25,7 +27,7 @@ function index(items: unknown, out: Map<string, Json>): void {
 }
 
 // Half-resolution alpha mask of one screenshot (runs in the page).
-async function maskOf(url: string): Promise<Mask> {
+async function maskOf(url: string): Promise<PackedMask> {
   const img = new Image();
   img.src = url;
   await img.decode();
@@ -37,7 +39,7 @@ async function maskOf(url: string): Promise<Mask> {
   const g = c.getContext("2d") as CanvasRenderingContext2D;
   g.drawImage(img, 0, 0, w, h);
   const d = g.getImageData(0, 0, w, h).data;
-  const m: number[] = new Array(w * h).fill(0);
+  const m = new Uint8Array(w * h);
   let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0, alpha = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const a = d[(y * w + x) * 4 + 3];
@@ -46,7 +48,9 @@ async function maskOf(url: string): Promise<Mask> {
       if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
     }
   }
-  return { w, m, n, alpha: n ? alpha / n : 0, box: n ? { x: x0, y: y0, x2: x1, y2: y1 } : null };
+  let bin = "";
+  for (let i = 0; i < m.length; i += 0x8000) bin += String.fromCharCode(...m.subarray(i, i + 0x8000));
+  return { w, m: btoa(bin), n, alpha: n ? alpha / n : 0, box: n ? { x: x0, y: y0, x2: x1, y2: y1 } : null };
 }
 
 // Pixels painted by both masks and not hidden by one of the masks painted between them.
@@ -61,36 +65,40 @@ function shared(A: Mask, B: Mask, over: Mask[]): number {
   return n;
 }
 
-// Share of A's ink box that B paints.
-function fillOf(A: Mask, B: Mask): number {
+// Share of A's ink box that any of the masks paints.
+function fillOf(A: Mask, ...Bs: Mask[]): number {
   if (!A.box) return 0;
   let n = 0, t = 0;
-  for (let y = A.box.y; y <= A.box.y2; y += 2) for (let x = A.box.x; x <= A.box.x2; x += 2) { t++; if (B.m[y * A.w + x]) n++; }
+  for (let y = A.box.y; y <= A.box.y2; y += 2) for (let x = A.box.x; x <= A.box.x2; x += 2) { t++; if (Bs.some((B) => B.m[y * A.w + x])) n++; }
   return t ? n / t : 0;
 }
 
 const area = (b: Box): number => (b.x2 - b.x) * (b.y2 - b.y);
+const joinBoxes = (ms: Mask[]): Box => {
+  const bs = ms.map((m) => m.box as Box);
+  return { x: Math.min(...bs.map((b) => b.x)), y: Math.min(...bs.map((b) => b.y)), x2: Math.max(...bs.map((b) => b.x2)), y2: Math.max(...bs.map((b) => b.y2)) };
+};
 
 export async function inkFindings(design: Design): Promise<InkFinding[] | null> {
   const d = design as unknown as { format?: string; width?: number; height?: number; items?: unknown };
   const { width, height } = pageOf(d.format ?? "story", d.width, d.height);
   const items = new Map<string, Json>();
   index(d.items, items);
-  const pageFile = tmpFile(".html");
-  fs.writeFileSync(pageFile, renderHtml(design), "utf-8");
   let browser;
   try {
     browser = await getOrLaunchBrowser();
   } catch {
     return null;
   }
+  const pageFile = tmpFile(".html");
+  fs.writeFileSync(pageFile, renderHtml(design), "utf-8");
   const page = await browser.newPage({ viewport: { width, height } });
   const masks = new Map<string, Mask>();
   try {
     await guardRenderPage(page, pageFile);
     await page.goto(fileUrl(pageFile), { waitUntil: "load" });
     await page.evaluate(() => document.fonts.ready).catch(() => {});
-    await page.waitForTimeout(400);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     // Leaf items only: a group's own box is its children's.
     const ids: string[] = await page.evaluate(() => Array.from(document.querySelectorAll("#stage [data-id]"))
       .filter((el) => !el.querySelector("[data-id]")).map((el) => el.getAttribute("data-id") as string));
@@ -110,7 +118,8 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
         for (const el of Array.from(one.querySelectorAll<HTMLElement>("*"))) el.style.visibility = "visible";
       }, id);
       const shot = await page.screenshot({ omitBackground: true, clip });
-      masks.set(id, await page.evaluate(maskOf, "data:image/png;base64," + shot.toString("base64")));
+      const packed = await page.evaluate(maskOf, "data:image/png;base64," + shot.toString("base64"));
+      masks.set(id, { ...packed, m: new Uint8Array(Buffer.from(packed.m, "base64")) });
     }
   } finally {
     await page.close().catch(() => {});
@@ -137,6 +146,10 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
     const props = (items.get(a)?.props ?? {}) as Json;
     const size = Number(props.size ?? 64);
     for (const b of texts.slice(i + 1)) {
+      // A big ornament layered with a text, like a watermark ampersand (three letters at most, twice the size), is on purpose.
+      const sizeB = Number(((items.get(b)?.props ?? {}) as Json).size ?? 64);
+      const ornament = (behind: Json, front: number) => String(behind.text ?? "").trim().length <= 3 && Number(behind.size ?? 64) >= 2 * front;
+      if (ornament(props, sizeB) || ornament((items.get(b)?.props ?? {}) as Json, size)) continue;
       if (shared(A, masks.get(b) as Mask, between(a, b)) > 30) {
         out.push({ check: "text_text", level: "error", item: a, message: `'${a}' and '${b}': the letters touch on the page; move one or shrink it` });
       }
@@ -151,13 +164,21 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
       if (shape.type === "photo" || shape.type === "image") continue;
       const n = shared(A, B, between(a, b));
       if (!n) continue;
-      const covers = fillOf(A, B);
+      // A panel can be several shapes of one colour, like an arch made of a circle and a box.
+      const same = others
+        .filter((c) => c !== b && typeof fill === "string" && items.get(c)?.type === "shape" && ((items.get(c)?.props ?? {}) as Json).fill === fill)
+        .map((c) => masks.get(c) as Mask)
+        .filter((C) => C.box);
+      const alone = fillOf(A, B);
+      const joined = same.length && alone < 0.9 ? fillOf(A, B, ...same) : 0;
+      const covers = Math.max(alone, joined);
+      const panelBox = joined > alone ? joinBoxes([B, ...same]) : B.box;
       const pageSized = (B.box.x2 - B.box.x) * 2 >= width * 0.95 && (B.box.y2 - B.box.y) * 2 >= height * 0.6;
       if (covers >= 0.9) {
         // Text on a panel: keep a margin of a quarter of the font size to the panel edge.
         const chars = String(props.text ?? "").trim().length;
-        if (pageSized || (chars <= 3 && area(B.box) < 8 * area(A.box))) continue;
-        const gap = 2 * Math.min(A.box.x - B.box.x, A.box.y - B.box.y, B.box.x2 - A.box.x2, B.box.y2 - A.box.y2);
+        if (pageSized || (chars <= 3 && area(panelBox) < 8 * area(A.box))) continue;
+        const gap = 2 * Math.min(A.box.x - panelBox.x, A.box.y - panelBox.y, panelBox.x2 - A.box.x2, panelBox.y2 - A.box.y2);
         if (gap < 0.25 * size) {
           out.push({ check: "cramped", level: "warn", item: a, message: `'${a}' sits ${Math.max(0, Math.round(gap))} px from the edge of '${b}' (keep at least ${Math.round(0.25 * size)} px): enlarge '${b}' or shrink the text` });
         }

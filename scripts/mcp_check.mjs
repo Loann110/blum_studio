@@ -80,7 +80,7 @@ const out = path.join(dir, "mcp-check.png");
 const exported = text(await call("export_png", { design_id: id, out_path: out }));
 console.log("exported", exported.path, fs.statSync(out).size, "bytes");
 const undone = JSON.parse(await call("undo", { design_id: id }));
-console.log("undone", undone.undone, "items", undone.design.items.length);
+console.log("undone", undone.undone, "items", undone.ids_by_page.flat().length);
 const deleted = text(await call("delete_draft", { design_id: id }));
 console.log("deleted", JSON.stringify(deleted));
 child.kill();

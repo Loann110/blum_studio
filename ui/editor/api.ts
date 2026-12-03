@@ -119,6 +119,17 @@ export async function deleteDesign(id: string): Promise<void> {
   });
 }
 
+/** A copy of the saved design, every page and background of it, under a new id. */
+export async function duplicateDesign(id: string, name: string): Promise<{ id: string }> {
+  return (await (
+    await call(`/api/designs/${encodeURIComponent(id)}/duplicate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
+      body: JSON.stringify({ name }),
+    })
+  ).json()) as { id: string };
+}
+
 export async function renameDesign(
   id: string,
   name: string,

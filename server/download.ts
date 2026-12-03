@@ -24,6 +24,11 @@ blocked.addSubnet("::", 128, "ipv6");
 blocked.addSubnet("fe80::", 10, "ipv6");
 blocked.addSubnet("fc00::", 7, "ipv6");
 blocked.addSubnet("ff00::", 8, "ipv6");
+// Ranges that carry an IPv4 inside (NAT64, IPv4-compatible, 6to4) could reach a private one: refused whole.
+blocked.addSubnet("64:ff9b::", 96, "ipv6");
+blocked.addSubnet("64:ff9b:1::", 48, "ipv6");
+blocked.addSubnet("::", 96, "ipv6");
+blocked.addSubnet("2002::", 16, "ipv6");
 
 // The IPv4 inside a mapped address: ::ffff:1.2.3.4 hides a private range.
 function mappedV4(ip: string): string | null {
@@ -178,7 +183,19 @@ export async function downloadImage(url: string, resolve: ResolveFn = resolvePub
     if (left <= 0) throw new Error("timed out after 30 s");
     const addrs = await resolve(parsed.hostname);
     if (!addrs.length) throw new Error(`could not resolve '${parsed.hostname}'`);
-    const res = await oneHop(parsed, addrs[0], left);
+    // A host with an address this network cannot reach (often its IPv6) is tried at its next one.
+    let res: { redirect?: string; body?: Buffer } | null = null;
+    let unreachable: unknown;
+    for (const addr of addrs) {
+      try {
+        res = await oneHop(parsed, addr, TIMEOUT_MS - (Date.now() - started));
+        break;
+      } catch (e) {
+        if (!(e as NodeJS.ErrnoException).code) throw e; // the server answered: an HTTP error is final
+        unreachable = e;
+      }
+    }
+    if (!res) throw unreachable;
     if (res.redirect === undefined) return res.body as Buffer;
     if (hop === MAX_REDIRECTS) throw new Error(`too many redirects (at most ${MAX_REDIRECTS})`);
     try {

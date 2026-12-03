@@ -120,6 +120,10 @@ declare module "node:os" {
   export function platform(): string;
 }
 
+declare module "node:util" {
+  export function parseEnv(content: string): Record<string, string>;
+}
+
 declare module "node:url" {
   export function pathToFileURL(p: string): URL;
 }

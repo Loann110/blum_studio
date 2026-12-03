@@ -26,7 +26,7 @@ test("destination check refuses private ranges and accepts public", () => {
   for (const ip of ["127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1"]) {
     assert.equal(isBlockedIp(ip), true, ip);
   }
-  for (const ip of ["::1", "::", "fe80::1", "fc00::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:7f00:1"]) {
+  for (const ip of ["::1", "::", "fe80::1", "fc00::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:7f00:1", "64:ff9b::7f00:1", "64:ff9b:1::a00:1", "::127.0.0.1", "::a00:1", "2002:7f00:1::1"]) {
     assert.equal(isBlockedIp(ip), true, ip);
   }
   for (const ip of ["8.8.8.8", "93.184.216.34", "2606:4700:4700::1111"]) {
@@ -62,6 +62,25 @@ test("a redirect to a private address is refused", async () => {
       throw new Error(`unexpected host ${host}`);
     };
     await assert.rejects(downloadImage(`http://127.0.0.1:${port}/go`, resolve), /refused: private address/);
+  } finally {
+    server.close();
+  }
+});
+
+test("a host whose first address is unreachable downloads from the next one", async () => {
+  const { createServer } = await import("node:http");
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "image/png" });
+    res.end(tinyPng());
+  });
+  server.listen(0, "127.0.0.1");
+  await new Promise((r) => setTimeout(r, 200));
+  try {
+    const port = (server.address() as { port: number }).port;
+    // 127.0.0.2 is loopback too, but nothing listens there: the connection is refused.
+    const resolve: ResolveFn = async () => ["127.0.0.2", "127.0.0.1"];
+    const body = await downloadImage(`http://img.example:${port}/x.png`, resolve);
+    assert.deepEqual(body, tinyPng());
   } finally {
     server.close();
   }

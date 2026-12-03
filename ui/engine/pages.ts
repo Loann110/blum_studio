@@ -9,6 +9,7 @@ export const MAX_PAGES = 50;
 
 const BLANK = { background: { kind: 'color', color: '#ffffff' }, items: [] };
 const PAGE_OPS = ['add_page', 'remove_page', 'move_page'];
+const PAGE_FIELDS: Record<string, string[]> = { add_page: ['at', 'copy'], remove_page: ['page'], move_page: ['page', 'at'] };
 
 const copy = (page: Json): Json => JSON.parse(JSON.stringify(page)) as Json;
 
@@ -81,6 +82,10 @@ export function isPageOp(op: Json): boolean {
 export function applyPageOp(design: Json, op: Json): Json {
   const pages = [...pagesOf(design)];
   const kind = op['op'];
+  // A misspelt field must not fall back to a default: add_page {page: 2} would add at the end.
+  const fields = PAGE_FIELDS[kind as string] ?? [];
+  const extra = Object.keys(op).find((k) => k !== 'op' && !fields.includes(k));
+  if (extra !== undefined) fail(`unknown field '${extra}' for ${String(kind)} (it takes ${fields.join(', ')})`);
   if (kind === 'add_page') {
     if (pages.length >= MAX_PAGES) fail(`a design holds at most ${MAX_PAGES} pages`);
     const at = op['at'] === undefined ? pages.length + 1 : op['at'];

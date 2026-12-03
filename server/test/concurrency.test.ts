@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { createDesign, getDesign, listDesigns } from "../store.js";
+import { createDesign, getDesign, listDesigns, withDesignLock } from "../store.js";
 import { applyOpsTool, undoTool } from "../mcp/tools/ops.js";
 import { liveServer, useTempDesigns, type Res } from "./helpers.js";
 
@@ -115,9 +115,9 @@ test("two MCP processes adding items concurrently lose nothing", async () => {
   const items = (getDesign(id) as { items: Array<{ id: string }> }).items;
   assert.equal(items.length, total * 2);
   assert.equal(new Set(items.map((i) => i.id)).size, total * 2);
-  const undone = JSON.parse(await undoTool(id)) as { undone: boolean; design: { items: unknown[] } };
+  const undone = JSON.parse(await undoTool(id)) as { undone: boolean; ids_by_page: string[][] };
   assert.equal(undone.undone, true);
-  assert.equal(undone.design.items.length, total * 2 - 1);
+  assert.equal(undone.ids_by_page[0].length, total * 2 - 1);
   assertNoLocks(dir);
 });
 
@@ -172,5 +172,18 @@ test("a stale lock from a dead pid is recovered", async () => {
   assert.ok(listDesigns().every((r) => !r.id.endsWith(".lock")));
   mustOk(await applyOpsTool(id, [{ op: "add", item: shape("s0", 0) }]));
   assert.equal((getDesign(id) as { items: unknown[] }).items.length, 1);
+  assert.ok(!fs.existsSync(lock));
+});
+
+test("a slow holder keeps its lock fresh, so no waiter takes it for stale", async () => {
+  const dir = useTempDesigns("concurrency-beat");
+  const { id } = createDesign("Beat", "story");
+  const lock = path.join(dir, `${id}.lock`);
+  const atOf = (): number => (JSON.parse(fs.readFileSync(lock, "utf-8")) as { at: number }).at;
+  await withDesignLock(id, async () => {
+    const first = atOf();
+    await new Promise((r) => setTimeout(r, 5600));
+    assert.ok(atOf() > first, "the claim was not refreshed");
+  });
   assert.ok(!fs.existsSync(lock));
 });

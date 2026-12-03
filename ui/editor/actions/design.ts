@@ -1,10 +1,10 @@
 // Editor design actions: save, undo, redo, reset, duplicate, delete, export.
 import { state } from '../live.js';
-import { adopt, commit, enqueue, selectionBeforeCommit, showDoc } from '../commits.js';
+import { adopt, commit, enqueue, selectionBeforeCommit, showDoc, showPage } from '../commits.js';
 import { getPage, pageCount } from '../../engine/index.js';
 import { renderAll, setDirty, setSelection } from '../render-loop.js';
-import { applyOps, createDesign, deleteDesign, exportPdfUrl, exportUrl, renameDesign, syncBaseline, undo, redo, type Op } from '../api.js';
-import { findItem, toast, topItems, type DesignItem } from '../state.js';
+import { deleteDesign, duplicateDesign as copyOnServer, exportPdfUrl, exportUrl, renameDesign, syncBaseline, undo, redo, type Op } from '../api.js';
+import { findItem, toast, topItems, type Design } from '../state.js';
 import { hideBanner } from '../overlays/banner.js';
 import { confirmDialog } from '../overlays/dialogs.js';
 
@@ -28,6 +28,24 @@ export async function save(name?: string): Promise<void> {
   }
 }
 
+/** The page an undo or redo changed, when it is another page than the one shown: the editor turns to it. */
+function turnToChange(before: Design, after: Design): boolean {
+  const a = before as unknown as Record<string, unknown>;
+  const b = after as unknown as Record<string, unknown>;
+  if (pageCount(a) !== pageCount(b)) return false; // pages added or removed: showDoc already picked one
+  const content = (doc: Record<string, unknown>, n: number): string => {
+    const page = getPage(doc, n) as Record<string, unknown>;
+    return JSON.stringify([page['background'], page['items']]);
+  };
+  for (let n = 1; n <= pageCount(b); n++) {
+    if (content(a, n) === content(b, n)) continue;
+    if (n === state.page) return false;
+    void showPage(n);
+    return true;
+  }
+  return false;
+}
+
 // Undo and redo wait for the commits sent before them, or they would revert the wrong step.
 export async function doUndo(): Promise<void> {
   const got = await enqueue(() => undo(state.id));
@@ -35,7 +53,9 @@ export async function doUndo(): Promise<void> {
     toast('Nothing to undo.');
     return;
   }
+  const before = state.doc;
   adopt(got.design, got.updated);
+  if (turnToChange(before, got.design)) return;
   // Undoing a duplicate or an add removes what was selected: select what was before it.
   if (state.selection.length === 0) {
     const back = selectionBeforeCommit.filter((id) => findItem(state.design, id) !== null);
@@ -49,15 +69,19 @@ export async function doRedo(): Promise<void> {
     toast('Nothing to redo.');
     return;
   }
+  const before = state.doc;
   adopt(got.design, got.updated);
+  turnToChange(before, got.design);
 }
 
-/** Clears every item (after confirmation); the empty page stays saved. */
+/** Clears the page shown (after confirmation): its items and its background. Undo brings them back. */
 export function resetDesign(): void {
   const count = topItems(state.design).length;
   const name = state.design.name || 'Untitled';
-  void confirmDialog(`Reset "${name}"? This removes all ${count} item(s). This cannot be undone.`, {
-    title: 'Reset the design',
+  const several = pageCount(state.doc as unknown as Record<string, unknown>) > 1;
+  const what = several ? `page ${state.page} of "${name}"` : `"${name}"`;
+  void confirmDialog(`Reset ${what}? This removes its ${count} item(s) and its background. Undo brings them back.`, {
+    title: several ? 'Reset this page' : 'Reset the design',
     confirmLabel: 'Reset',
     danger: true,
   }).then((ok) => {
@@ -73,13 +97,8 @@ export function resetDesign(): void {
 /** Copies the whole design, every page of it, into a new one and opens it. */
 export async function duplicateDesign(): Promise<void> {
   try {
-    const whole = state.doc as unknown as Record<string, unknown>;
-    const pages = pageCount(whole);
-    const made = await createDesign(`${state.design.name || 'Untitled'} copy`, state.design.format || 'story', state.design.width, state.design.height, pages);
-    for (let n = 1; n <= pages; n++) {
-      const items = JSON.parse(JSON.stringify(topItems(getPage(whole, n) as unknown as typeof state.design))) as DesignItem[];
-      if (items.length > 0) await applyOps(made.id, items.map((item) => ({ op: 'add', item })), undefined, n);
-    }
+    // Queued: the edits still on their way are saved before the server copies the file.
+    const made = await enqueue(() => copyOnServer(state.id, `${state.design.name || 'Untitled'} copy`));
     window.location.search = `?id=${encodeURIComponent(made.id)}`;
   } catch (err) {
     toast(`Duplicate failed: ${(err as Error).message}`);

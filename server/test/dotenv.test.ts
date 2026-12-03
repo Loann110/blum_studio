@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { envFile, loadDotEnv } from "../paths.js";
-import { migrateLegacyKeys, setStockKey } from "../stock.js";
+import { migrateLegacyKeys, readKeys, setStockKey } from "../stock.js";
 import { useTempDesigns } from "./helpers.js";
 
 useTempDesigns("dotenv");
@@ -62,4 +62,37 @@ test("keys saved by the first Settings version move into .env once", async () =>
   await migrateLegacyKeys();
   assert.equal(fs.existsSync(legacy), true, "an unexpected key keeps the file: nothing lost");
   fs.rmSync(legacyDir, { recursive: true, force: true });
+});
+
+test("a running process sees a key another process saved or removed in .env", () => {
+  try {
+    fs.writeFileSync(envFile(), "PEXELS_API_KEY=savedElsewhere123\n");
+    assert.equal(readKeys().pexels, "savedElsewhere123");
+    fs.writeFileSync(envFile(), "");
+    assert.equal(readKeys().pexels, "");
+    process.env.PIXABAY_API_KEY = "notFromTheFile1"; // never in the file: left alone
+    assert.equal(readKeys().pixabay, "notFromTheFile1");
+  } finally {
+    delete process.env.PIXABAY_API_KEY;
+    fs.rmSync(envFile(), { force: true });
+  }
+});
+
+test("a legacy key file that cannot move never stops the start", async () => {
+  const legacyDir = path.join(process.env.BLUM_DESIGNS as string, ".settings");
+  const legacy = path.join(legacyDir, "keys.json");
+  fs.mkdirSync(legacyDir, { recursive: true });
+  try {
+    fs.writeFileSync(legacy, "null");
+    await migrateLegacyKeys();
+    fs.writeFileSync(legacy, JSON.stringify({ pexels: "goodPexels12345" }));
+    fs.rmSync(envFile(), { force: true });
+    fs.mkdirSync(envFile()); // .env cannot be written
+    await migrateLegacyKeys();
+    assert.equal(fs.existsSync(legacy), true, "the key stays where it was");
+  } finally {
+    delete process.env.PEXELS_API_KEY;
+    fs.rmSync(envFile(), { recursive: true, force: true });
+    fs.rmSync(legacyDir, { recursive: true, force: true });
+  }
 });

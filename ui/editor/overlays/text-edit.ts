@@ -145,7 +145,7 @@ export function startTextEdit(id: string): void {
   area.focus();
   area.select();
   let done = false;
-  const finish = (save: boolean): void => {
+  const finish = (save: boolean, byPointer = false): void => {
     if (done) return;
     done = true;
     document.removeEventListener('pointerdown', outside, true);
@@ -153,21 +153,30 @@ export function startTextEdit(id: string): void {
     area.remove();
     gutter?.remove();
     hide.remove();
-    // Defer the commit past the click that ends the edit: committing here
-    // re-renders the panel at once, detaching the button under the pointer
-    // so its click never fires (the user's click is silently eaten). The
-    // edit chrome is already gone, so gestures and clicks proceed cleanly.
-    window.setTimeout(() => {
+    let ran = false;
+    const run = (): void => {
+      if (ran) return;
+      ran = true;
+      window.removeEventListener('click', run, true);
       const live = hooks?.state;
       if (save && live && findItem(live.design, id)) hooks?.commitText(id, value);
       else hooks?.renderAll();
-    }, 0);
+    };
+    if (!byPointer) {
+      window.setTimeout(run, 0);
+      return;
+    }
+    // Ended by a press elsewhere: committing before the click re-renders the panel under the pointer and the
+    // click is lost. Commit as the click lands, before its own handler, so a page turn queues after the text.
+    // A press that ends in no click (a drag) commits once the pointer is up.
+    window.addEventListener('click', run, true);
+    window.addEventListener('pointerup', () => window.setTimeout(run, 0), { capture: true, once: true });
   };
   // Clicking elsewhere ends the edit and commits: canvas pointerdowns
   // (marquee, move, resize) preventDefault, so the textarea would never
   // blur and the edit would stay orphaned behind the new selection.
   const outside = (ev: PointerEvent): void => {
-    if (ev.target instanceof Node && !area.contains(ev.target)) finish(true);
+    if (ev.target instanceof Node && !area.contains(ev.target)) finish(true, true);
   };
   document.addEventListener('pointerdown', outside, true);
   area.addEventListener('keydown', (ev) => {

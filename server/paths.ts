@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseEnv } from "node:util";
 
 export function root(): string {
   return path.resolve(process.env.BLUM_ROOT ?? process.cwd());
@@ -15,12 +16,42 @@ export function envFile(): string {
 }
 // Keys like PEXELS_API_KEY come from .env (Settings writes them there);
 // variables already set in the shell win, and a missing file changes nothing.
+const shell = new Set<string>();
+const fromFile = new Set<string>();
 export function loadDotEnv(): void {
   if (typeof process.loadEnvFile !== "function") return; // Node < 20.12
+  for (const name of Object.keys(process.env)) shell.add(name);
   try {
     process.loadEnvFile(envFile());
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+  for (const name of Object.keys(readDotEnv() ?? {})) if (!shell.has(name)) fromFile.add(name);
+}
+
+function readDotEnv(): Record<string, string> | null {
+  if (typeof parseEnv !== "function") return null; // Node < 20.12
+  try {
+    return parseEnv(fs.readFileSync(envFile(), "utf-8")) as Record<string, string>;
+  } catch {
+    return {}; // no .env (or unreadable): it defines nothing
+  }
+}
+
+// The agent's MCP process runs for hours: a key the HTTP server saved or removed in .env counts at its next use.
+// The shell still wins, and a name the file never held is left alone.
+export function reloadDotEnv(names: string[]): void {
+  const found = readDotEnv();
+  if (!found) return;
+  for (const name of names) {
+    if (shell.has(name)) continue;
+    if (name in found) {
+      process.env[name] = found[name];
+      fromFile.add(name);
+    } else if (fromFile.has(name)) {
+      delete process.env[name];
+      fromFile.delete(name);
+    }
   }
 }
 // From a git clone keep designs next to the code; from an installed package

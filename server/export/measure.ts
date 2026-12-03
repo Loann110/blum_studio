@@ -13,7 +13,7 @@ let page: Page | null = null;
 let ready: Promise<Page> | null = null;
 
 async function measurePage(): Promise<Page> {
-  if (page) return page;
+  if (page && !page.isClosed()) return page;
   if (!ready) {
     ready = (async () => {
       const browser = await getOrLaunchBrowser();
@@ -33,7 +33,10 @@ async function measurePage(): Promise<Page> {
       page = p;
       ready = null;
       return p;
-    })();
+    })().catch((e: Error) => {
+      ready = null; // a failed start is tried again at the next measure, not kept failed
+      throw e;
+    });
   }
   return ready;
 }

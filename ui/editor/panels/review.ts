@@ -62,6 +62,85 @@ function usageLine(u: Partial<AgentUsage>): string {
     `~$${((u.usd ?? 0) * cal.factor).toFixed(2)} (estimate, ${basis})`;
 }
 
+interface Report { findings: PanelFinding[]; score: number }
+interface View { id: string; page: number; score: HTMLElement; findings: HTMLElement; agent: HTMLElement }
+
+// The panel is rebuilt on every commit and the check runs a browser on the server: show the last report at
+// once, and ask again only when the design has rested a moment, or on a click.
+const REST_MS = 1200;
+let last: { id: string; report?: Report; error?: string; usage?: Partial<AgentUsage> } | null = null;
+let checked: unknown = null; // the design the last check was asked for
+let view: View | null = null; // the panel on screen, which a late answer paints
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+async function check(id: string): Promise<void> {
+  clearTimeout(timer);
+  checked = hooks?.state.design;
+  let report: Report | undefined;
+  let error: string | undefined;
+  try {
+    report = (await checkDesign(id)) as Report;
+  } catch (err) {
+    error = (err as Error).message;
+  }
+  const usage = await getUsage(id).catch(() => undefined); // the estimate is optional; the score still shows
+  last = { id, report, error, usage };
+  if (view?.id === id) paint(view);
+}
+
+function paint(v: View): void {
+  if (!last || last.id !== v.id) return;
+  const { score, findings, agent } = v;
+  if (last.usage && (last.usage.calls || last.usage.measured)) agent.textContent = usageLine(last.usage);
+  findings.innerHTML = '';
+  if (!last.report) {
+    score.textContent = 'Score: unavailable';
+    findings.append(loadNote(`Check failed: ${last.error}`));
+    return;
+  }
+  const report = last.report;
+  score.textContent = `Score: ${report.score} / 100`;
+  score.dataset.grade = report.score >= 85 ? 'good' : report.score >= 60 ? 'fair' : 'low';
+  // The score is the whole design's; the list is the page shown, whose items can be selected.
+  const here = report.findings.filter((f) => f.page === undefined || f.page === v.page);
+  const elsewhere = report.findings.filter((f) => f.level !== 'info').length - here.filter((f) => f.level !== 'info').length;
+  const errors = here.filter((f) => f.level === 'error');
+  const warns = here.filter((f) => f.level === 'warn');
+  const notes = here.filter((f) => f.level !== 'error' && f.level !== 'warn');
+  if (here.length === 0) {
+    findings.innerHTML = `<p style="font-size:12px">${elsewhere > 0 ? 'Clean on this page.' : 'Clean: no findings.'}</p>`;
+  }
+  if (elsewhere > 0) {
+    findings.append(loadNote(`${elsewhere} more on other pages: turn the pages to see them.`));
+  }
+  const row = (f: PanelFinding): HTMLElement => {
+    const div = document.createElement('div');
+    div.className = `finding ${f.level}`;
+    div.textContent = friendly(f);
+    div.title = `${f.check} (${f.item || 'design'})`;
+    div.addEventListener('click', () => {
+      if (f.item) hooks?.setSelection([f.item]);
+    });
+    return div;
+  };
+  const show = (list: PanelFinding[], title: string): void => {
+    if (list.length === 0) return;
+    const head = document.createElement('h3');
+    head.textContent = title;
+    findings.append(head, ...list.map(row));
+  };
+  show(errors, 'Errors');
+  show(warns, 'Warnings');
+  if (notes.length > 0) {
+    const fold = document.createElement('details');
+    const head = document.createElement('summary');
+    head.textContent = notes.length === 1 ? '1 note' : `${notes.length} notes`;
+    head.style.fontSize = '12px';
+    fold.append(head, ...notes.map(row));
+    findings.append(fold);
+  }
+}
+
 export async function renderReview(root: HTMLElement, st: EditorState): Promise<void> {
   if (!hooks) return;
   const box = document.createElement('div');
@@ -75,76 +154,14 @@ export async function renderReview(root: HTMLElement, st: EditorState): Promise<
   const findings = document.createElement('div');
   const agent = document.createElement('div');
   agent.className = 'agent-usage';
-  btn.addEventListener('click', () => void refresh());
-  const refresh = async (): Promise<void> => {
-    if (!hooks) return;
-    try {
-      const report = (await checkDesign(st.id)) as { findings: PanelFinding[]; score: number };
-      score.textContent = `Score: ${report.score} / 100`;
-      score.dataset.grade = report.score >= 85 ? 'good' : report.score >= 60 ? 'fair' : 'low';
-      findings.innerHTML = '';
-      // The score is the whole design's; the list is the page shown, whose items can be selected.
-      const here = report.findings.filter((f) => f.page === undefined || f.page === st.page);
-      const elsewhere = report.findings.filter((f) => f.level !== 'info').length - here.filter((f) => f.level !== 'info').length;
-      const errors = here.filter((f) => f.level === 'error');
-      const warns = here.filter((f) => f.level === 'warn');
-      const notes = here.filter((f) => f.level !== 'error' && f.level !== 'warn');
-      if (here.length === 0) {
-        findings.innerHTML = '<p style="font-size:12px">Clean: no findings.</p>';
-      }
-      if (elsewhere > 0) {
-        findings.append(loadNote(`${elsewhere} more on other pages: turn the pages to see them.`));
-      }
-      const show = (list: PanelFinding[], title: string): void => {
-        if (list.length === 0) return;
-        const head = document.createElement('h3');
-        head.textContent = title;
-        findings.append(head);
-        for (const f of list) {
-          const div = document.createElement('div');
-          div.className = `finding ${f.level}`;
-          div.textContent = friendly(f);
-          div.title = `${f.check} (${f.item || 'design'})`;
-          div.addEventListener('click', () => {
-            if (f.item) hooks?.setSelection([f.item]);
-          });
-          findings.append(div);
-        }
-      };
-      show(errors, 'Errors');
-      show(warns, 'Warnings');
-      if (notes.length > 0) {
-        const fold = document.createElement('details');
-        const head = document.createElement('summary');
-        head.textContent = notes.length === 1 ? '1 note' : `${notes.length} notes`;
-        head.style.fontSize = '12px';
-        fold.append(head);
-        findings.append(fold);
-        for (const f of notes) {
-          const div = document.createElement('div');
-          div.className = `finding ${f.level}`;
-          div.textContent = friendly(f);
-          div.title = `${f.check} (${f.item || 'design'})`;
-          div.addEventListener('click', () => {
-            if (f.item) hooks?.setSelection([f.item]);
-          });
-          fold.append(div);
-        }
-      }
-    } catch (err) {
-      score.textContent = 'Score: unavailable';
-      findings.innerHTML = '';
-      findings.append(loadNote(`Check failed: ${(err as Error).message}`));
-    }
-  };
+  btn.addEventListener('click', () => void check(st.id));
   box.append(score, btn, agent);
-
   root.append(box, findings);
-  await refresh();
-  try {
-    const usage = await getUsage(st.id);
-    if (usage.calls || usage.measured) agent.textContent = usageLine(usage);
-  } catch {
-    // the estimate is optional; the score still shows
+  view = { id: st.id, page: st.page, score, findings, agent };
+  paint(view);
+  if (last?.id !== st.id) await check(st.id);
+  else if (checked !== st.design) {
+    clearTimeout(timer);
+    timer = setTimeout(() => void check(st.id), REST_MS);
   }
 }

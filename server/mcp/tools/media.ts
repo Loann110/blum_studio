@@ -5,6 +5,13 @@ import { designPath, downloadImage, importImage, UnknownDesign, type MediaCredit
 import { downloadStockImage, isStockRef, resolveStockPhoto, type ResolvedStock } from "../../stock.js";
 import { badDesignId, refuseTemplate, toolError } from "../trust.js";
 
+// A credit comes from a remote service and lands in the design and the agent's reply: one short plain line.
+function line<T extends string | undefined>(text: T): T {
+  if (text === undefined) return text;
+  const flat = text.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
+  return (flat.length > 200 ? `${flat.slice(0, 199)}…` : flat) as T;
+}
+
 export async function importImageTool(
   id: unknown,
   source: unknown,
@@ -27,6 +34,9 @@ export async function importImageTool(
   let data: Buffer;
   let name: string;
   let credit: MediaCredit | undefined;
+  if (/^(blum|pexels|pixabay):/.test(source) && !isStockRef(source)) {
+    return toolError(`'${source.slice(0, 60)}' is not a stock id: pass one as list_resources('photos') gave it (pexels:<number>, pixabay:<number>, blum:<id>)`);
+  }
   if (isStockRef(source)) {
     let photo: ResolvedStock;
     try {
@@ -40,7 +50,7 @@ export async function importImageTool(
       return toolError(`could not download '${source}': ${(e as Error).message}`);
     }
     name = filename;
-    credit = { photographer: photo.photographer, page: photo.page, license: photo.license, attribution: photo.attribution };
+    credit = { photographer: line(photo.photographer), page: line(photo.page), license: line(photo.license), attribution: line(photo.attribution) };
   } else if (source.startsWith("http://") || source.startsWith("https://")) {
     try {
       data = await downloadImage(source);

@@ -82,7 +82,7 @@ const DOCS: Record<string, string> = {
     "Pages: a design holds 1 to 50 pages of the same format (create_design pages=N). " +
     "A batch edits one page, apply_ops page=N (the first by default); an item id is unique on its page, so 'title' may exist on every page. " +
     "Page ops, in the same batch: add_page {at?, copy?} (a blank page, or a copy of page 'copy', placed at position 'at', last by default), " +
-    "remove_page {page}, move_page {page, at}. They run in batch order, and the item ops around them go to page N as numbered at that point. " +
+    "remove_page {page}, move_page {page, at}. They come first in the batch, before any item op, and the item ops then go to page N as numbered after them. " +
     "Text patch fields: text, font, size, weight (100..900), italic, align, color, " +
     "lineHeight, letterSpacing, decoration, strikethrough, textCase, background, " +
     "list (none|bullet|numbered|leader: one row per line, \"label\\tvalue\" with a dotted leader, for menus and price lists), curve (none|up|down), curveAmount (0..400), " +

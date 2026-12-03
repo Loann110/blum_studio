@@ -67,7 +67,7 @@ test("photo search matches every word", async () => {
   // Agents type keywords, not descriptions, so each word matches on its own.
   const found = JSON.parse(await listResourcesTool("photos", "teal sunglasses")) as Array<{ id: string }>;
   assert.ok(found.some((r) => r.id === "teal-bag-glasses"), JSON.stringify(found));
-  assert.equal((JSON.parse(await listResourcesTool("photos", "teal zzznophoto")) as unknown[]).length, 0);
+  assert.equal((JSON.parse(await listResourcesTool("photos", "teal zzznophoto")) as Array<{ id?: string }>).filter((r) => r.id).length, 0);
 });
 
 test("apply_ops gives a text the height of its wrapped lines", async () => {
@@ -114,6 +114,21 @@ test("ink: touching letters are found, a contact hidden under an opaque badge is
   assert.ok(!(await checks([circle, badge, text("digit", 900, "7")])).includes("collision:digit"));
   // Two texts on each other.
   assert.ok((await checks([text("one", 900, "HELLO"), text("two", 930, "WORLD")])).includes("text_text:one"));
+});
+
+test("ink and overflow leave layering on purpose alone", async () => {
+  const page = (items: unknown[]) => ({ version: 1, name: "Ink", format: "story", background: { kind: "color", color: "#ffffff" }, items });
+  const checks = async (items: unknown[]) => (await lintMeasured(page(items))).findings.map((f) => `${f.check}:${f.item}`);
+  const text = (id: string, y: number, value: string, size: number, height: number) =>
+    ({ id, name: id, type: "text", x: 540, y, width: 900, height, props: { text: value, font: "Inter", size, weight: 700, color: "#111111", align: "center" } });
+  // A big ampersand behind a name is an ornament, not two texts that collide.
+  assert.ok(!(await checks([text("amp", 900, "&", 600, 700), text("name", 900, "Ava", 120, 150)])).some((c) => c.startsWith("text_text")));
+  // One line in a box as tall as the font, not as tall as its line height, does not overflow.
+  assert.ok(!(await checks([text("title", 900, "Hello", 96, 100)])).includes("text_overflow:title"));
+  // A text across the seam of two shapes of one colour sits on one panel.
+  const part = (id: string, y: number, kind: string) => ({ id, name: id, type: "shape", x: 540, y, width: 800, height: 600, props: { shape: kind, fill: "#f4ecdc" } });
+  const found = await checks([part("top", 700, "ellipse"), part("body", 1000, "rect"), text("over", 860, "SEAM", 96, 116)]);
+  assert.ok(!found.includes("collision:over"), found.join(" "));
 });
 
 test("remote image that 404s is an image_failed error", async () => {

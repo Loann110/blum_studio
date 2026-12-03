@@ -122,6 +122,6 @@ export function nudgeSelection(dx: number, dy: number): void {
     id: it.id,
     patch: { x: it.x, y: it.y },
   }));
-  // A burst of arrow presses on the same items is one undo step, as in the reference.
-  void hooks.commit(ops, `nudge:${movable.map((it) => it.id).join(',')}`);
+  // A burst of arrow presses on the same items of the same page is one undo step: ids repeat across pages.
+  void hooks.commit(ops, `nudge:${st.page}:${movable.map((it) => it.id).join(',')}`);
 }

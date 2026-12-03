@@ -67,7 +67,7 @@ test("pages are added, copied, moved and removed in a batch, and undo takes the 
   assert.match(getDesignTool(id, true, 1), /back text "Back"/);
   assert.equal(JSON.parse(await applyOpsTool(id, [{ op: "remove_page", page: 4 }])).pages, 3);
   assert.ok(err(await applyOpsTool(id, [{ op: "remove_page", page: 7 }])).includes("nothing was applied"));
-  assert.equal((JSON.parse(await undoTool(id)) as { undone: boolean; design: { pages: unknown[] } }).design.pages.length, 4);
+  assert.equal((JSON.parse(await undoTool(id)) as { undone: boolean; ids_by_page: string[][] }).ids_by_page.length, 4);
 });
 
 test("check_design covers every page and says where a finding is", async () => {

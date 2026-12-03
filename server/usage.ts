@@ -128,9 +128,9 @@ export function forgetUsage(id: string): void {
 }
 
 /** Real figures of the console runs that made this design, or null. */
-export function measuredUsage(id: string): Measured | null {
+export function measuredUsage(id: string, sessions = listSessions()): Measured | null {
   const found: Measured = { tokens: 0, cached: 0, costUsd: 0, ms: 0, runs: 0, designs: 0 };
-  for (const session of listSessions()) {
+  for (const session of sessions) {
     if (!session.designIds.includes(id)) continue;
     for (const event of session.transcript) {
       const u = event.usage;
@@ -154,10 +154,11 @@ export function calibration(): { factor: number; samples: number } {
   let real = 0;
   let estimated = 0;
   let samples = 0;
-  for (const session of listSessions()) {
+  const sessions = listSessions(); // read once: each session's sidecar is a file
+  for (const session of sessions) {
     // A session that made one design maps its whole cost to that design.
     if (session.designIds.length !== 1) continue;
-    const measured = measuredUsage(session.designIds[0]);
+    const measured = measuredUsage(session.designIds[0], sessions);
     const record = readUsage(session.designIds[0]);
     if (!measured || !record || record.usd <= 0) continue;
     real += measured.costUsd;

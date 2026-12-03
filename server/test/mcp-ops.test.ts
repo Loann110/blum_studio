@@ -64,12 +64,12 @@ test("undo redo round trip", async () => {
   assert.equal((JSON.parse(await redoTool(raw.id)) as { redone: boolean }).redone, false);
   const made = make("Undo me");
   ok(await applyOpsTool(made.id, [{ op: "add", item: text("t1") }]));
-  const undone = JSON.parse(await undoTool(made.id)) as { undone: boolean; design: { items: unknown[] } };
+  const undone = JSON.parse(await undoTool(made.id)) as { undone: boolean; ids_by_page: string[][] };
   assert.equal(undone.undone, true);
-  assert.deepEqual(undone.design.items, []);
-  const redone = JSON.parse(await redoTool(made.id)) as { redone: boolean; design: { items: Array<{ id: string }> } };
+  assert.deepEqual(undone.ids_by_page, [[]]);
+  const redone = JSON.parse(await redoTool(made.id)) as { redone: boolean; ids_by_page: string[][] };
   assert.equal(redone.redone, true);
-  assert.deepEqual(redone.design.items.map((i) => i.id), ["t1"]);
+  assert.deepEqual(redone.ids_by_page, [["t1"]]);
   assert.ok(err(await undoTool("no-such-id")).includes("unknown design"));
   assert.ok(err(await redoTool("no-such-id")).includes("unknown design"));
 });
@@ -77,13 +77,13 @@ test("undo redo round trip", async () => {
 test("a second undo after one batch reports nothing to undo", async () => {
   const made = make("One batch");
   ok(await applyOpsTool(made.id, [{ op: "add", item: text("t1") }]));
-  const undone = JSON.parse(await undoTool(made.id)) as { undone: boolean; design: { items: unknown[] } };
+  const undone = JSON.parse(await undoTool(made.id)) as { undone: boolean; ids_by_page: string[][] };
   assert.equal(undone.undone, true);
-  assert.deepEqual(undone.design.items, []);
+  assert.deepEqual(undone.ids_by_page, [[]]);
   assert.equal((JSON.parse(await undoTool(made.id)) as { undone: boolean }).undone, false);
-  const redone = JSON.parse(await redoTool(made.id)) as { redone: boolean; design: { items: Array<{ id: string }> } };
+  const redone = JSON.parse(await redoTool(made.id)) as { redone: boolean; ids_by_page: string[][] };
   assert.equal(redone.redone, true);
-  assert.deepEqual(redone.design.items.map((i) => i.id), ["t1"]);
+  assert.deepEqual(redone.ids_by_page, [["t1"]]);
 });
 
 test("rejects silent noops", async () => {
@@ -141,4 +141,27 @@ test("broken file is a clean error", async () => {
   ]) {
     assert.ok(reply.includes("invalid"), reply.slice(0, 200));
   }
+});
+
+test("a group made in the same batch as an arrange matches the same steps in two batches", async () => {
+  const steps = [
+    { op: "add", item: text("a") },
+    { op: "add", item: text("b") },
+    { op: "arrange", layout: { stack: "column", items: ["a", "b"], align: "center" } },
+  ];
+  const group = { op: "group", ids: ["a", "b"], name: "pair" };
+  const one = make("One batch");
+  ok(await applyOpsTool(one.id, [...steps, group]));
+  const two = make("Two batches");
+  ok(await applyOpsTool(two.id, steps));
+  ok(await applyOpsTool(two.id, [group]));
+  const items = (id: string) => JSON.stringify((getDesign(id) as { items: unknown[] }).items);
+  assert.equal(items(one.id), items(two.id));
+});
+
+test("a page op after an item op is refused, before it is fine", async () => {
+  const made = make("Page order");
+  assert.match(err(await applyOpsTool(made.id, [{ op: "add", item: text("a") }, { op: "add_page" }])), /put page ops first/);
+  const out = ok(await applyOpsTool(made.id, [{ op: "add_page" }, { op: "add", item: text("a") }], 2));
+  assert.equal(out.pages, 2);
 });

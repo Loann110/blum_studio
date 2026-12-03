@@ -65,6 +65,8 @@ describe('pages', () => {
     refuses(() => applyOps(d, [{ op: 'add_page', copy: 9 }]), /copy must be a page number from 1 to 2/);
     refuses(() => applyOps(d, [{ op: 'add_page', at: 5 }]), /at must be a position from 1 to 3/);
     refuses(() => applyOps(blank(), [{ op: 'remove_page', page: 1 }]), /keeps at least one page/);
+    refuses(() => applyOps(d, [{ op: 'add_page', page: 1 }]), /unknown field 'page' for add_page \(it takes at, copy\)/);
+    refuses(() => applyOps(d, [{ op: 'move_page', page: 1, to: 2 }]), /unknown field 'to' for move_page/);
     refuses(() => blankPages(blank(), 51), /pages must be a whole number from 1 to 50/);
     assert.equal(pageCount(d), 2);
   });

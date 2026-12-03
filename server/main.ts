@@ -29,6 +29,7 @@ import {
 } from "./routes/console/runs.js";
 import { consoleUploadRoute } from "./routes/console/uploads.js";
 import { designsDir } from "./paths.js";
+import { badDesignId } from "./mcp/trust.js";
 
 const STATIC: Array<[string, () => string, boolean?]> = [
   ["/js/", () => path.join(uiDir(), "dist")],
@@ -153,6 +154,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       if (req.method !== route.method) continue;
       const m = route.match.exec(pathname);
       if (!m) continue;
+      // A design id is letters, digits, _ and -: checked raw, an encoded "../" never reaches the disk.
+      const badId = pathname.startsWith("/api/designs/") ? badDesignId(m[1]) : null;
+      if (badId) {
+        fail(res, 400, badId);
+        return;
+      }
       await route.run(req, res, m);
       return;
     }

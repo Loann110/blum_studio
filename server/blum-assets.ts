@@ -5,7 +5,8 @@
 // no key.
 import dns from "node:dns";
 import { resolvePublicAddresses, type ResolveFn } from "./download.js";
-import { InvalidStockKey, type ResolvedStock, type StockPhoto } from "./stock.js";
+import { reloadDotEnv } from "./paths.js";
+import { InvalidStockKey, stockFetch, type ResolvedStock, type StockPhoto } from "./stock.js";
 import { studioVersion } from "./version.js";
 
 const PUBLIC_LIBRARY = "https://assets.blummaker.com";
@@ -23,7 +24,9 @@ export interface BlumAccess {
 // Null when Blum Assets is not set: neither a key nor an address of one's
 // own. An address that cannot be used is an error to show, not a silent "no
 // results".
-export function blumAccess(key = (process.env.BLUM_ASSETS_API_KEY ?? "").trim()): BlumAccess | null {
+export function blumAccess(given?: string): BlumAccess | null {
+  reloadDotEnv(["BLUM_ASSETS_API_KEY", "BLUM_ASSETS_URL"]);
+  const key = given ?? (process.env.BLUM_ASSETS_API_KEY ?? "").trim();
   const raw = (process.env.BLUM_ASSETS_URL ?? "").trim();
   if (!key && !raw) return null;
   let base: URL;
@@ -40,7 +43,7 @@ export function blumAccess(key = (process.env.BLUM_ASSETS_API_KEY ?? "").trim())
 function request(access: BlumAccess, path: string, redirect: "follow" | "manual" = "follow"): Promise<Response> {
   const headers: Record<string, string> = { "User-Agent": `blum-studio/${studioVersion()}` };
   if (access.key) headers.Authorization = `Bearer ${access.key}`;
-  return fetch(`${access.base.origin}${path}`, { headers, redirect });
+  return stockFetch(`${access.base.origin}${path}`, { headers, redirect });
 }
 
 function refuse(res: Response): never {

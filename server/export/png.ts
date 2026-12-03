@@ -31,7 +31,8 @@ export function renderHtml(design: Design | Design[], wrapWidthPx?: number): str
   const bundle = fs.readFileSync(renderBundle(), "utf-8");
   const css = fs.readFileSync(renderCss(), "utf-8");
   const fonts = fontsCssFileUrls();
-  const payload = JSON.stringify(pages).replace(/<\//g, "<\\/");
+  // Every "<" escaped: "</script" ends the script and "<!--<script" keeps it open past its end.
+  const payload = JSON.stringify(pages).replace(/</g, "\\u003c");
   const assetsBase = fileUrl(assetsDir());
   const mediaBase = fileUrl(mediaDir());
   return `<!doctype html>
@@ -44,7 +45,7 @@ export function renderHtml(design: Design | Design[], wrapWidthPx?: number): str
 <script>
 var pages = ${payload};
 var stages = document.querySelectorAll('.stage');
-// Safe: the payload escapes </script, and renderDesign escapes every design string.
+// Safe: the payload escapes every "<", and renderDesign escapes every design string.
 for (var i = 0; i < pages.length; i++) {
   stages[i].innerHTML = BlumRender.renderDesign(pages[i], {assetsBase: ${JSON.stringify(assetsBase)}, mediaBase: ${JSON.stringify(mediaBase)}});
 }
