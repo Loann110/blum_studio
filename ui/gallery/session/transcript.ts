@@ -36,6 +36,8 @@ const TOOL_LABELS: Record<string, string> = {
   overview: 'Reads the docs',
   api_info: 'Reads the docs',
   style_guide: 'Reads the docs',
+  Read: 'Reads a file',
+  read_file: 'Reads a file',
 };
 
 export function toolLabel(tool: string): string {
@@ -106,7 +108,9 @@ export function appendEvent(box: HTMLElement, event: TranscriptEvent): void {
   } else {
     return;
   }
-  box.append(line);
+  // The run's result repeats the agent's last reply: the words show once.
+  const repeat = event.kind === 'done' && box.lastElementChild?.textContent?.trim() === (event.text ?? '').trim();
+  if (!repeat) box.append(line);
   if ((event.kind === 'done' || event.kind === 'error') && event.usage) {
     const total = addUsage(box, event.usage);
     let label = usageLabel(event.usage);

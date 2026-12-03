@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fail, readJson, sendJson } from "../../http.js";
 import { consoleDir, newSession, saveSession } from "../../sessions.js";
-import { CONSOLE_MODELS, claudeLaunch, consoleAgents, parseStreamLine } from "../../agents/console.js";
+import { CONSOLE_MODELS, consoleAgents, consoleLaunch, isConsoleAgent } from "../../agents/console.js";
 import { spawnAgent } from "../../agents/spawn.js";
 import { activeRun, bodyOf, guarded, setActiveRun } from "./shared.js";
 import { setActiveSessionId } from "../../sessions.js";
@@ -21,14 +21,19 @@ function launch(session: Known, text: string): void {
   session.status = "running";
   session.updatedAt = Date.now();
   saveSession(session);
-  const spec = claudeLaunch(text, session.agentSessionId, session.id, session.model);
+  const spec = consoleLaunch(session.agent, text, session.agentSessionId, session.id, session.model);
   fs.mkdirSync(consoleDir(), { recursive: true });
+  for (const [name, content] of Object.entries(spec.files)) {
+    const file = path.join(consoleDir(), name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content, "utf-8");
+  }
   const run = spawnAgent(spec.program, spec.args, {
     cwd: consoleDir(),
     env: spec.env,
     timeoutMs: timeoutMs(),
     onLine: (line) => {
-      const event = parseStreamLine(line);
+      const event = spec.parse(line);
       if (!event) return;
       try {
         const fresh = load(session.id) as Known;
@@ -94,13 +99,14 @@ export async function consoleCreateRoute(req: IncomingMessage, res: ServerRespon
     return;
   }
   const agent = typeof body.agent === "string" ? body.agent : "";
-  if (agent !== "claude-code") {
+  if (!isConsoleAgent(agent)) {
     fail(res, 400, "unknown agent");
     return;
   }
-  const model = body.model === undefined ? CONSOLE_MODELS[0] : body.model;
-  if (typeof model !== "string" || !CONSOLE_MODELS.includes(model)) {
-    fail(res, 400, `unknown model (use ${CONSOLE_MODELS.join(", ")})`);
+  const models = CONSOLE_MODELS[agent].map((m) => m.id);
+  const model = body.model === undefined ? models[0] : body.model;
+  if (typeof model !== "string" || !models.includes(model)) {
+    fail(res, 400, `unknown model (use ${models.join(", ")})`);
     return;
   }
   const usable = (await consoleAgents()).find((a) => a.id === agent);
@@ -123,7 +129,7 @@ export async function consoleCreateRoute(req: IncomingMessage, res: ServerRespon
   const documents = staged.filter((p) => !isImage(p));
   let full = prompt;
   if (photos.length) full += `\n\nAttached photos (import each with import_image before using it):\n${photos.join("\n")}`;
-  if (documents.length) full += `\n\nAttached documents (read each with the Read tool and use their content):\n${documents.join("\n")}`;
+  if (documents.length) full += `\n\nAttached documents (read each and use their content):\n${documents.join("\n")}`;
   const session = newSession(prompt.split("\n")[0] ?? "Untitled", agent, format, model) as Known;
   session.transcript.push({ time: Date.now(), kind: "text", text: full });
   saveSession(session);

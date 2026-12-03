@@ -10,7 +10,7 @@ interface ConsoleAgent {
   installed: boolean;
   usable: boolean;
   reason?: string;
-  models: string[];
+  models: Array<{ id: string; name: string }>;
 }
 
 const promptEl = document.getElementById('prompt') as HTMLTextAreaElement;
@@ -131,18 +131,18 @@ function paintAgentButton(): void {
 }
 
 // The agent's models, the server's default first; the last one picked comes back on the next visit.
-function buildModels(models: string[]): void {
+function buildModels(models: ConsoleAgent['models']): void {
   modelEl.innerHTML = '';
   modelEl.hidden = models.length === 0;
-  for (const id of models) {
+  for (const model of models) {
     const option = document.createElement('option');
-    option.value = id;
-    option.textContent = id.charAt(0).toUpperCase() + id.slice(1);
+    option.value = model.id;
+    option.textContent = model.name;
     modelEl.append(option);
   }
   try {
     const last = localStorage.getItem('blum-model') ?? '';
-    if (models.includes(last)) modelEl.value = last;
+    if (models.some((m) => m.id === last)) modelEl.value = last;
   } catch {
     /* no storage: the default stays */
   }

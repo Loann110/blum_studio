@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentSessionOf, BLUM_TOOL_PREFIX, claudeLaunch, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
+import { agentSessionOf, AGY_PERMISSIONS, agyLaunch, agyParser, BLUM_TOOL_PREFIX, claudeLaunch, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
 import { setSpawner, spawnAgent } from "../agents/spawn.js";
 import { root } from "../paths.js";
 
@@ -43,6 +43,59 @@ test("resume appends the agent session id", () => {
   assert.deepEqual(spec.args.slice(-2), ["--resume", "agent-9"]);
   assert.equal(spec.args[spec.args.indexOf("--model") + 1], "haiku");
   assert.equal(spec.args[spec.args.indexOf("-p") + 1], "continue");
+});
+
+test("antigravity launch limits the run to the Blum tools of its own workspace file", () => {
+  const spec = agyLaunch(DANGEROUS, undefined, "session-1");
+  assert.equal(spec.program, "agy");
+  // No system prompt flag: the brief comes first, the request stays verbatim after it.
+  assert.equal(spec.args[0], "-p");
+  assert.ok((spec.args[1] as string).startsWith(DESIGNER_PROMPT) && (spec.args[1] as string).endsWith(DANGEROUS));
+  assert.deepEqual(spec.args.slice(2, 8), ["--output-format", "stream-json", "--model", "gemini-4-hydrogen-medium", "--disable-slash-commands", "--settings"]);
+  assert.deepEqual(JSON.parse(spec.args[8] as string), { permissions: AGY_PERMISSIONS });
+  assert.deepEqual(AGY_PERMISSIONS.allow, ["mcp(blum-create/*)"]);
+  for (const rule of ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)"]) assert.ok(AGY_PERMISSIONS.deny.includes(rule), rule);
+  assert.equal(spec.args.length, 9);
+  const config = JSON.parse(spec.files[".agents/mcp_config.json"] as string) as {
+    mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
+  };
+  const entry = config.mcpServers["blum-create"];
+  assert.deepEqual(entry.args, [path.join(root(), "server", "dist", "mcp.js")]);
+  assert.equal(entry.env.BLUM_SESSION, "session-1");
+  // A follow-up is the text alone, in the same conversation.
+  const next = agyLaunch("bigger", "conv-9", "session-1", "gemini-4-hydrogen-low");
+  assert.equal(next.args[1], "bigger");
+  assert.equal(next.args[next.args.indexOf("--model") + 1], "gemini-4-hydrogen-low");
+  assert.deepEqual(next.args.slice(-2), ["--resume", "conv-9"]);
+});
+
+test("antigravity events become transcript events, a reply joined from its pieces", () => {
+  const parse = agyParser();
+  const step = (fields: Record<string, unknown>): string =>
+    JSON.stringify({ event: "step_update", step_update: { conversation_id: "c1", ...fields } });
+  assert.equal(parse(`{"event":"init","conversation_id":"c1","init":{"tools":[]}}`), null);
+  assert.equal(parse(step({ step_index: 0, state: "DONE", step_type: "user_input" })), null);
+  assert.equal(parse(step({ step_index: 1, state: "ACTIVE", step_type: "agent_response", text_delta: "I place " })), null);
+  const text = parse(step({ step_index: 1, state: "DONE", step_type: "agent_response", text_delta: "the photo.\n" }));
+  assert.deepEqual([text?.kind, text?.text, text?.agentSessionId], ["text", "I place the photo.", "c1"]);
+  // A reply with no words (the model went straight to a tool) is no line.
+  assert.equal(parse(step({ step_index: 2, state: "DONE", step_type: "agent_response" })), null);
+  const call = { name: "call_mcp_tool", parameters: { ServerName: "blum-create", ToolName: "apply_ops" } };
+  const tool = parse(step({ step_index: 3, state: "ACTIVE", step_type: "tool", tool_name: "call_mcp_tool", tool_info: call }));
+  assert.deepEqual([tool?.kind, tool?.tool], ["tool", "apply_ops"]);
+  // The same step ending is not a second call.
+  assert.equal(parse(step({ step_index: 3, state: "DONE", step_type: "tool", tool_name: "call_mcp_tool", tool_info: call })), null);
+  assert.equal(parse(step({ step_index: 4, state: "ACTIVE", step_type: "tool", tool_name: "view_file" }))?.tool, "view_file");
+  const done = parse(JSON.stringify({ event: "result", result: {
+    conversation_id: "c1", status: "SUCCESS", response: "Ready.\n", duration_seconds: 12.3, num_turns: 1,
+    usage: { input_tokens: 16000, output_tokens: 400, cache_read_tokens: 19000, total_tokens: 16400 },
+  } }));
+  assert.deepEqual([done?.kind, done?.text, done?.agentSessionId], ["done", "Ready.", "c1"]);
+  assert.deepEqual(done?.usage, { tokens: 35400, cached: 19000, ms: 12300 });
+  assert.equal(parse(`{"event":"result","result":{"status":"ERROR","response":""}}`)?.kind, "error");
+  assert.equal(parse("not json")?.text, "not json");
+  // Claude Code's tool names lose the server prefix, so the page can label them.
+  assert.equal(parseStreamLine(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__blum-studio__preview"}]}}`)?.tool, "preview");
 });
 
 test("stream-json lines become transcript events", () => {

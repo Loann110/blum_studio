@@ -177,7 +177,7 @@ tool.
 | `mcp/tools/` | Tool implementations, one file per group (`vector.ts` is the `draw_svg` workshop; `fit.ts` sets each text box touched by `apply_ops` to its measured height). |
 | `mcp/compact.ts`, `mcp/item-examples.ts` | Short text replies; one valid example per item type. |
 | `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG (one page), PDF (every page), text measurement, ink inspection (`ink.ts`: each item's painted pixels, for `check_design`), background removal, request guard. |
-| `agents/` | Detecting and connecting AI agents (Claude Code, Codex, Muse, Claude Desktop, Cursor), and running Claude Code for the Create page. |
+| `agents/` | Detecting and connecting AI agents (Claude Code, Codex, Antigravity, Muse, Claude Desktop, Cursor), and running Claude Code or Antigravity for the Create page. |
 | `node.d.ts` | Minimal Node type declarations, so the server builds without `@types/node`. |
 | `test/` | The server suite (`node:test`), one file per route group and MCP group, plus `i18n` (resources stay English), `csrf` (cross-site write guard), `mcp-templates` (examples refuse MCP writes), `mcp-errors` (one error shape, friendly messages) and `concurrency` (independent writers keep every item). |
 

@@ -60,7 +60,7 @@ test("list reports every known agent with its install state", async () => {
     const agents = res.json() as Array<Record<string, unknown>>;
     assert.deepEqual(
       agents.map((a) => a.id),
-      ["claude-code", "codex", "muse", "claude-desktop", "cursor"],
+      ["claude-code", "codex", "antigravity", "muse", "claude-desktop", "cursor"],
     );
     const claude = agents[0];
     assert.equal(claude.name, "Claude Code");
@@ -71,13 +71,40 @@ test("list reports every known agent with its install state", async () => {
     const codex = agents[1];
     assert.equal(codex.installed, true);
     assert.equal(codex.connected, false);
-    const muse = agents[2];
+    assert.equal(agents[2].installed, false);
+    const muse = agents[3];
     assert.equal(muse.installed, false);
     assert.equal(muse.connected, false);
     assert.equal(muse.installUrl, undefined);
-    const desktop = agents[3];
+    const desktop = agents[4];
     assert.equal(typeof desktop.installed, "boolean");
     assert.equal(typeof desktop.connected, "boolean");
+  } finally {
+    await client.close();
+  }
+});
+
+test("Antigravity is connected when its list names the server, and connects with flags before the name", async () => {
+  const calls: Array<{ program: string; args: string[] }> = [];
+  const blumRoot = root();
+  const add = ["agy", "mcp", "add", "--env", `BLUM_ROOT=${blumRoot}`, "blum-studio", "node", path.join(blumRoot, "server", "dist", "mcp.js")].join(" ");
+  const map: Record<string, CommandResult> = {
+    "agy --version": ok("1.5.18\n"),
+    "agy mcp list": ok("NAME         TYPE   STATUS   COMMAND/URL\nblum-studio  stdio  enabled  node mcp.js\n"),
+    "agy mcp remove blum-studio": ok("Removed"),
+  };
+  map[add] = ok("Added");
+  setRunner(scripted(map, calls));
+  const client = await liveServer();
+  try {
+    const agents = (await client.get("/api/agents?refresh=1")).json() as Array<Record<string, unknown>>;
+    const agy = agents.find((a) => a.id === "antigravity");
+    assert.equal(agy?.installed, true);
+    assert.equal(agy?.connected, true);
+    calls.length = 0;
+    const up = await client.raw("/api/agents/antigravity/connect", { method: "POST", headers: agentHeaders(client.base), body: "{}" });
+    assert.equal(up.status, 200);
+    assert.deepEqual(calls.slice(0, 2).map((c) => `${c.program} ${c.args.join(" ")}`), ["agy mcp remove blum-studio", add]);
   } finally {
     await client.close();
   }

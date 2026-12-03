@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setSpawner, type ActiveSpawn, type SpawnOpts } from "../agents/spawn.js";
 import { createDesign, listDesigns } from "../store.js";
-import { newSession, sessionsDir } from "../sessions.js";
+import { consoleDir, newSession, sessionsDir } from "../sessions.js";
 import { createDesignTool } from "../mcp/tools/designs.js";
 import { liveServer, useTempDesigns, tinyPng, multipart, type Client, type Res } from "./helpers.js";
 import { setRunner } from "../agents/run.js";
@@ -16,7 +16,7 @@ useTempDesigns("console");
 delete process.env.BLUM_CONSOLE_FAKE;
 
 setRunner(async (program, args) => {
-  const found = program === "claude" && args[0] === "--version";
+  const found = (program === "claude" || program === "agy") && args[0] === "--version";
   return {
     status: found ? 0 : 127,
     stdout: found ? "1.0.0" : "",
@@ -165,13 +165,61 @@ test("a follow-up message resumes the same agent session", async () => {
   }
 });
 
+test("an Antigravity session runs agy with its own models, MCP file and conversation", async () => {
+  const seen: Seen[] = [];
+  setSpawner(scripted([
+    `{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":1,"state":"ACTIVE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"blum-create","ToolName":"create_design"}}}}`,
+    `{"event":"result","result":{"conversation_id":"conv-1","status":"SUCCESS","response":"Ready."}}`,
+  ], seen));
+  const client = await liveServer();
+  try {
+    // A Claude model is not an Antigravity one.
+    const refused = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: "poster", agent: "antigravity", model: "opus" }),
+    });
+    assert.equal(refused.status, 400);
+    assert.match(refused.text, /unknown model \(use gemini-4-hydrogen-medium/);
+    const made = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: "poster", agent: "antigravity" }),
+    });
+    const id = (made.json() as { id: string }).id;
+    const first = await waitIdle(client, id) as { model: string; agentSessionId: string; transcript: Array<{ kind: string; tool?: string }> };
+    assert.equal(first.model, "gemini-4-hydrogen-medium");
+    assert.equal(first.agentSessionId, "conv-1");
+    assert.deepEqual(first.transcript.map((e) => e.kind), ["text", "tool", "done"]);
+    assert.equal(first.transcript[1]?.tool, "create_design");
+    // The workspace file gives this run's Blum server the session id.
+    const config = JSON.parse(fs.readFileSync(path.join(consoleDir(), ".agents", "mcp_config.json"), "utf-8")) as {
+      mcpServers: Record<string, { env: Record<string, string> }>;
+    };
+    assert.equal(config.mcpServers["blum-create"]?.env.BLUM_SESSION, id);
+    await client.raw(`/api/console/sessions/${id}/message`, {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ text: "bigger title" }),
+    });
+    await waitIdle(client, id);
+    assert.deepEqual(seen.map((s) => s.program), ["agy", "agy"]);
+    assert.deepEqual(seen[1]?.args.slice(-2), ["--resume", "conv-1"]);
+    assert.equal(seen[1]?.args[1], "bigger title");
+  } finally {
+    await client.close();
+  }
+});
+
 test("the model picked on Create runs the session and its follow-ups", async () => {
   const seen: Seen[] = [];
   setSpawner(scripted(LINES, seen));
   const client = await liveServer();
   try {
-    const agents = (await client.get("/api/console/agents")).json() as Array<{ models: string[] }>;
-    assert.deepEqual(agents[0]?.models, ["opus", "sonnet", "haiku", "fable"]);
+    const agents = (await client.get("/api/console/agents")).json() as Array<{ id: string; models: Array<{ id: string; name: string }> }>;
+    assert.deepEqual(agents.map((a) => a.id), ["claude-code", "antigravity"]);
+    assert.deepEqual(agents[0]?.models.map((m) => m.id), ["opus", "sonnet", "haiku", "fable"]);
+    assert.deepEqual(agents[1]?.models[0], { id: "gemini-4-hydrogen-medium", name: "Gemini 4 Hydrogen (Medium)" });
     for (const model of ["gpt", "--resume", 5]) {
       const refused = await client.raw("/api/console/sessions", {
         method: "POST",
@@ -335,7 +383,7 @@ test("uploads keep images and documents, refuse the rest, and reach the prompt",
     const args = seen[seen.length - 1]?.args ?? [];
     const prompt = args[args.indexOf("-p") + 1] as string;
     assert.ok(prompt.includes(`import_image before using it):\n${imagePath}`));
-    assert.ok(prompt.includes(`Read tool and use their content):\n${notePath}`));
+    assert.ok(prompt.includes(`read each and use their content):\n${notePath}`));
     assert.ok(!prompt.includes("win.ini"));
   } finally {
     await client.close();

@@ -201,6 +201,37 @@ const muse: AgentAdapter = {
   },
 };
 
+const antigravity: AgentAdapter = {
+  id: "antigravity",
+  name: "Antigravity",
+  icon: "terminal",
+  installUrl: "https://antigravity.google",
+  skipNote: "`agy` CLI not found, skipped.",
+  connectNote: "registered. Restart Antigravity to use it.",
+  detect: () => probe("Antigravity", "agy", ["--version"]),
+  // agy has no `mcp get`: the name is looked up in its list.
+  status: async () => {
+    const run = await runCommand("agy", ["mcp", "list"]);
+    if (run.timeout) throw timeoutError("Antigravity");
+    return run.status === 0 && run.stdout.includes(SERVER_NAME);
+  },
+  connectSteps: async () => {
+    const script = mcpScript();
+    return [
+      tolerantRemove("agy", ["mcp", "remove", SERVER_NAME]),
+      // agy takes its flags before the name.
+      { kind: "run", program: "agy", args: ["mcp", "add", "--env", blumEnv(), SERVER_NAME, "node", script] },
+    ];
+  },
+  disconnectSteps: async () => [{ kind: "run", program: "agy", args: ["mcp", "remove", SERVER_NAME] }],
+  async connect(): Promise<void> {
+    return runSteps("Antigravity", await this.connectSteps());
+  },
+  async disconnect(): Promise<void> {
+    return runSteps("Antigravity", await this.disconnectSteps());
+  },
+};
+
 /* ---- apps configured by a JSON file (Claude Desktop, Cursor) ---- */
 
 function configApp(id: string, name: string, file: () => string, installUrl?: string): AgentAdapter {
@@ -230,4 +261,4 @@ function configApp(id: string, name: string, file: () => string, installUrl?: st
 const claudeDesktop = configApp("claude-desktop", "Claude Desktop", desktopFile);
 const cursor = configApp("cursor", "Cursor", cursorFile, "https://cursor.com");
 
-export const ADAPTERS: AgentAdapter[] = [claudeCode, codex, muse, claudeDesktop, cursor];
+export const ADAPTERS: AgentAdapter[] = [claudeCode, codex, antigravity, muse, claudeDesktop, cursor];
