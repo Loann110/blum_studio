@@ -1036,6 +1036,26 @@ describe('composition notes: all centred', () => {
   });
 });
 
+describe('composition notes: photo and text only', () => {
+  const story = (items: Json[]): Json => ({
+    version: 1, name: 'T', format: 'story', background: { kind: 'color', color: '#ffffff' }, items,
+  });
+  const photo = (width: number, height: number): Json => ({ id: 'p', name: 'p', type: 'photo', x: 540, y: 960, width, height, props: { src: 'https://example.com/a.jpg' } });
+  const title: Json = { id: 't', name: 't', type: 'text', x: 540, y: 400, width: 800, height: 140, props: { text: 'Hello', font: 'Inter', size: 96, weight: 700, color: '#ffffff', align: 'left' } };
+  const scrim: Json = { id: 's', name: 's', type: 'shape', x: 540, y: 400, width: 1080, height: 600, props: { shape: 'rect', fill: 'rgba(0,0,0,0.5)' } };
+  const checks = (d: Json): string[] => (compositionNotes(d) as Array<{ check: string }>).map((f) => f.check);
+
+  it('a full-page photo with only text on it is noted', () => {
+    assert.deepEqual(checks(story([photo(1080, 1920), title])), ['photo_and_text']);
+  });
+
+  it('a scrim, a small photo or no text give no note', () => {
+    assert.deepEqual(checks(story([photo(1080, 1920), scrim, title])), []);
+    assert.deepEqual(checks(story([photo(400, 400), title])), []);
+    assert.deepEqual(checks(story([photo(1080, 1920)])), []);
+  });
+});
+
 describe('arrange in a region, and leader lists', () => {
   const story = (items: Json[]): Json => ({
     version: 1, name: 'T', format: 'story', background: { kind: 'color', color: '#ffffff' }, items,

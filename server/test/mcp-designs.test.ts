@@ -95,7 +95,17 @@ test("style_guide brief picks the archetype", () => {
   assert.ok(promo.startsWith("type:sale-offer"), promo.slice(0, 120));
   assert.ok(promo.includes("matched: promo"));
   assert.ok(styleGuideTool("photo").includes("calm area"));
-  const miss = JSON.parse(styleGuideTool("zzz qqq")) as { ok: boolean; error: string };
+  // The briefs real runs sent: a place or a mood on one photo, in French or English.
+  assert.ok(styleGuideTool("story de plage").startsWith("type:photo-story (matched: plage)"));
+  assert.ok(styleGuideTool("instagram story coffee shop").startsWith("type:photo-story"));
+  assert.ok(styleGuideTool("menu of the coffee shop").startsWith("type:menu-list"));
+  assert.ok(styleGuideTool("je veux vendre ma carte graphique").startsWith("type:sale-offer"));
+  // A brief that fits no archetype is answered, not refused: the picker and where the base rules are.
+  const none = styleGuideTool("zzz qqq");
+  assert.ok(none.startsWith("No archetype fits this brief") && none.includes("Type picker"), none.slice(0, 120));
+  assert.equal(toolResult(none).isError, undefined);
+  // One unknown word is a mistyped topic.
+  const miss = JSON.parse(styleGuideTool("zzz")) as { ok: boolean; error: string };
   assert.equal(miss.ok, false);
   assert.ok(miss.error.includes("Unknown topic") && miss.error.includes("or describe the brief in a few words"));
 });

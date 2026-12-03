@@ -131,6 +131,22 @@ test("ink and overflow leave layering on purpose alone", async () => {
   assert.ok(!found.includes("collision:over"), found.join(" "));
 });
 
+test("a text on a picture is measured against the pixels behind it", async () => {
+  // A picture light on its top half and dark below: white letters read on the dark half only.
+  const src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='20'%3E%3Crect width='10' height='20' fill='%23f2f2f2'/%3E%3Crect y='10' width='10' height='10' fill='%23101010'/%3E%3C/svg%3E";
+  const photo = { id: "p", name: "p", type: "photo", x: 540, y: 960, width: 1080, height: 1920, props: { src, mask: "rect", fit: "cover", cornerRadius: 0 } };
+  const text = (id: string, y: number) =>
+    ({ id, name: id, type: "text", x: 540, y, width: 900, height: 116, props: { text: "HELLO", font: "Inter", size: 96, weight: 700, color: "#ffffff", align: "center" } });
+  const report = await lintMeasured({ version: 1, name: "On a photo", format: "story", background: { kind: "color", color: "#ffffff" }, items: [photo, text("lost", 500), text("clear", 1400), text("across", 960)] });
+  const found = report.findings.map((f) => `${f.check}:${f.level}:${f.item}`);
+  assert.ok(found.includes("contrast:warn:lost"), found.join(" "));
+  // Half of this one's letters are on the light side.
+  assert.ok(found.includes("contrast:warn:across"), found.join(" "));
+  // A measured text needs no "check it reads" note, and a readable one no finding at all.
+  assert.ok(!found.some((f) => f.startsWith("contrast_picture") || f.endsWith(":clear")), found.join(" "));
+  assert.equal(report.score, 84);
+});
+
 test("remote image that 404s is an image_failed error", async () => {
   const server = createServer((req, res) => {
     if (req.url === "/missing.png") {

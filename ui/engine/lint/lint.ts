@@ -405,6 +405,18 @@ export function compositionNotes(doc: Design): Finding[] {
       notes.push({ check: 'all_centered', level: 'info', item: '', message: 'every text is centred: try one left-aligned block or an off-centre hero for tension (fine for invitations and quotes)' });
     }
   }
+  // A photo with text laid on it and nothing else is more often a draft than a finished page.
+  const pieces = flat.filter((p) => p.item.type !== 'group');
+  const fills = (p: Placed): boolean => {
+    const b = boundingBox(p.absolute);
+    const w = Math.min(b.maxX, canvas.maxX) - Math.max(b.minX, canvas.minX);
+    const h = Math.min(b.maxY, canvas.maxY) - Math.max(b.minY, canvas.minY);
+    return w > 0 && h > 0 && w * h >= 0.5 * (canvas.maxX - canvas.minX) * height;
+  };
+  const pictures = pieces.filter((p) => p.item.type === 'photo' || p.item.type === 'image');
+  if (texts.length > 0 && pictures.some(fills) && pieces.length === texts.length + pictures.length) {
+    notes.push({ check: 'photo_and_text', level: 'info', item: '', message: 'the page is a photo with text laid on it and nothing else: give the text a ground (scrim or panel) and add one device from the subject (label, frame, rule, icon), or keep it bare on purpose' });
+  }
   return notes;
 }
 

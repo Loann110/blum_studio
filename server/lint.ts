@@ -108,7 +108,11 @@ async function lintPage(design: Json, resolve: ResolveFn): Promise<Finding[]> {
     if (broken[i]) kept.push({ check: "image_failed", level: "error", item: id, message: `'${id}' image failed to load: ${src} (renders empty; pick another src)` });
   });
   kept.push(...compositionNotes(design));
-  // real inks replace the box overlaps when the browser could render the page.
-  const ink = await inkFindings(design as unknown as Design).catch(() => null);
-  return ink ? [...kept.filter((f) => f.check !== "overlap" && f.check !== "covered"), ...ink] : kept;
+  // real inks replace the box overlaps when the browser could render the page, and a text on a
+  // picture is measured there instead of left to the eye.
+  const onPicture = kept.filter((f) => f.check === "contrast_picture").map((f) => f.item);
+  const ink = await inkFindings(design as unknown as Design, onPicture).catch(() => null);
+  if (!ink) return kept;
+  const replaced = (f: Finding): boolean => f.check === "overlap" || f.check === "covered" || (f.check === "contrast_picture" && ink.measured.includes(f.item));
+  return [...kept.filter((f) => !replaced(f)), ...ink.findings];
 }

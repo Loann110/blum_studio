@@ -34,5 +34,7 @@ async function photosReply(query: string): Promise<string> {
   const stock: { rows: StockPhoto[]; notes: string[] } = query.trim()
     ? await searchStockPhotos(query)
     : { rows: [], notes: [] };
-  return JSON.stringify([...compact, ...stock.rows, ...stock.notes.map((note) => ({ note }))]);
+  // A stock photo is imported by its id: its two long addresses were close to half of the reply.
+  const found = stock.rows.map(({ url, page, ...row }) => row);
+  return JSON.stringify([...compact, ...found, ...stock.notes.map((note) => ({ note }))]);
 }

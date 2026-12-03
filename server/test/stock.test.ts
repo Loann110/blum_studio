@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createDesignTool } from "../mcp/tools/designs.js";
 import { importImageTool } from "../mcp/tools/media.js";
 import { listResourcesTool } from "../mcp/tools/resources.js";
-import { probeStock, setStockImageResolver } from "../stock.js";
+import { probeStock, searchStockPhotos, setStockImageResolver } from "../stock.js";
 import { liveServer, tinyPng, useTempDesigns } from "./helpers.js";
 
 useTempDesigns("stock");
@@ -207,11 +207,13 @@ test("Blum Assets joins the photo search when its address is set", async () => {
   try {
     const reply = JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>;
     const row = reply.find((r) => r.id === "blum:ast_tree1");
+    // An agent gets what it needs to choose, and imports by id: no page or file address in its rows.
     assert.deepEqual(
-      { type: row?.type, width: row?.width, page: row?.page },
-      { type: "photograph", width: 1600, page: `${fake.base}/assets/ast_tree1` },
+      { type: row?.type, width: row?.width, page: row?.page, url: row?.url },
+      { type: "photograph", width: 1600, page: undefined, url: undefined },
       JSON.stringify(reply),
     );
+    assert.equal((await searchStockPhotos("tree")).rows.find((r) => r.id === "blum:ast_tree1")?.page, `${fake.base}/assets/ast_tree1`);
 
     process.env.BLUM_ASSETS_URL = "ftp://nowhere";
     const bad = JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>;
@@ -268,7 +270,7 @@ test("Blum Assets takes the key of an account like the other services, and says 
 
     // Every call carries it: the search, the image, and the download that gives the file's address.
     fake.blumKeys.length = 0;
-    const rows = JSON.parse(await listResourcesTool("photos", "tree")) as Array<Record<string, unknown>>;
+    const { rows } = await searchStockPhotos("tree");
     assert.equal(rows.find((r) => r.id === "blum:ast_tree1")?.url, `${fake.base}/files/thumbs/ast_tree1.webp`);
     const got = JSON.parse(await importImageTool(made.id, "blum:ast_tree1", "hero")) as { src: string };
     assert.ok(got.src.startsWith("media/"));

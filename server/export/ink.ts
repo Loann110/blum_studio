@@ -3,6 +3,7 @@
 //   text_text  two texts' glyphs touch
 //   collision  a text's glyphs touch another solid element (an icon, a line, a panel edge)
 //   cramped    a text sits on a panel whose edge is closer than 25 % of the font size
+//   contrast   a text on a picture whose letters are hard to read against the pixels behind them
 // Findings use the lint shape. Null when the browser is unavailable.
 import fs from "node:fs";
 import { pageOf } from "../../ui/engine/index.js";
@@ -53,6 +54,35 @@ async function maskOf(url: string): Promise<PackedMask> {
   return { w, m: btoa(bin), n, alpha: n ? alpha / n : 0, box: n ? { x: x0, y: y0, x2: x1, y2: y1 } : null };
 }
 
+// Share of a text's ink under 3:1 against the pixels behind it (runs in the page). `ink` is the text's
+// mask cut to its box, `url` the page behind that box. Null when the text has no plain colour to measure.
+async function weakShare(a: { url: string; ink: string; w: number; h: number; id: string }): Promise<number | null> {
+  const span = document.querySelector(`#stage [data-id="${CSS.escape(a.id)}"]`);
+  const rgb = span ? (getComputedStyle(span).color.match(/[\d.]+/g) ?? []).map(Number) : [];
+  if (rgb.length < 3 || (rgb[3] ?? 1) < 0.9) return null;
+  const channel = (v: number): number => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const luminance = (r: number, g: number, b: number): number => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  const img = new Image();
+  img.src = a.url;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = a.w;
+  c.height = a.h;
+  const g = c.getContext("2d") as CanvasRenderingContext2D;
+  g.drawImage(img, 0, 0, a.w, a.h);
+  const d = g.getImageData(0, 0, a.w, a.h).data;
+  const ink = atob(a.ink);
+  const text = luminance(rgb[0], rgb[1], rgb[2]);
+  let n = 0, weak = 0;
+  for (let i = 0; i < a.w * a.h; i++) {
+    if (!ink.charCodeAt(i)) continue;
+    n++;
+    const behind = luminance(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    if ((Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05) < 3) weak++;
+  }
+  return n ? weak / n : null;
+}
+
 // Pixels painted by both masks and not hidden by one of the masks painted between them.
 function shared(A: Mask, B: Mask, over: Mask[]): number {
   if (!A.box || !B.box) return 0;
@@ -79,7 +109,9 @@ const joinBoxes = (ms: Mask[]): Box => {
   return { x: Math.min(...bs.map((b) => b.x)), y: Math.min(...bs.map((b) => b.y)), x2: Math.max(...bs.map((b) => b.x2)), y2: Math.max(...bs.map((b) => b.y2)) };
 };
 
-export async function inkFindings(design: Design): Promise<InkFinding[] | null> {
+// `onPicture` names the texts that sit on a picture: their contrast is measured on the painted page,
+// and `measured` lists the ones it could read.
+export async function inkFindings(design: Design, onPicture: string[] = []): Promise<{ findings: InkFinding[]; measured: string[] } | null> {
   const d = design as unknown as { format?: string; width?: number; height?: number; items?: unknown };
   const { width, height } = pageOf(d.format ?? "story", d.width, d.height);
   const items = new Map<string, Json>();
@@ -94,6 +126,7 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
   fs.writeFileSync(pageFile, renderHtml(design), "utf-8");
   const page = await browser.newPage({ viewport: { width, height } });
   const masks = new Map<string, Mask>();
+  const weak = new Map<string, number>();
   try {
     await guardRenderPage(page, pageFile);
     await page.goto(fileUrl(pageFile), { waitUntil: "load" });
@@ -121,6 +154,27 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
       const packed = await page.evaluate(maskOf, "data:image/png;base64," + shot.toString("base64"));
       masks.set(id, { ...packed, m: new Uint8Array(Buffer.from(packed.m, "base64")) });
     }
+    for (const id of onPicture) {
+      const box = masks.get(id)?.box;
+      const props = (items.get(id)?.props ?? {}) as Json;
+      // A gradient, a photo fill or hollow letters have no one colour to compare.
+      if (!box || props.gradient || props.textFill || props.hollow) continue;
+      const A = masks.get(id) as Mask;
+      const [w, h] = [box.x2 - box.x + 1, box.y2 - box.y + 1];
+      const cut = Buffer.alloc(w * h);
+      for (let y = 0; y < h; y++) cut.set(A.m.subarray((box.y + y) * A.w + box.x, (box.y + y) * A.w + box.x + w), y * w);
+      // The whole page again, without this text: what its letters are painted on.
+      await page.evaluate((target) => {
+        const stage = document.querySelector("#stage .blum-stage") as HTMLElement;
+        stage.style.visibility = "";
+        for (const el of Array.from(stage.querySelectorAll<HTMLElement>("*"))) el.style.visibility = "";
+        const one = stage.querySelector<HTMLElement>(`[data-id="${CSS.escape(target)}"]`);
+        if (one) one.style.visibility = "hidden";
+      }, id);
+      const shot = await page.screenshot({ clip: { x: clip.x + box.x * 2, y: clip.y + box.y * 2, width: w * 2, height: h * 2 } });
+      const share = await page.evaluate(weakShare, { url: "data:image/png;base64," + shot.toString("base64"), ink: cut.toString("base64"), w, h, id });
+      if (share !== null) weak.set(id, share);
+    }
   } finally {
     await page.close().catch(() => {});
     try {
@@ -131,6 +185,10 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
   }
 
   const out: InkFinding[] = [];
+  for (const [id, share] of weak) {
+    if (share < 0.25) continue;
+    out.push({ check: "contrast", level: "warn", item: id, message: `'${id}': ${Math.round(share * 100)} % of the letters are hard to read on the picture behind (under 3:1): move it to a calm area or put a scrim under it` });
+  }
   const texts = [...masks.keys()].filter((id) => items.get(id)?.type === "text");
   const others = [...masks.keys()].filter((id) => items.get(id)?.type !== "text");
   // Masks are in paint order: an opaque item painted between two others hides where they touch.
@@ -187,5 +245,5 @@ export async function inkFindings(design: Design): Promise<InkFinding[] | null> 
       }
     }
   }
-  return out;
+  return { findings: out, measured: [...weak.keys()] };
 }

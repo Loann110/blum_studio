@@ -23,8 +23,8 @@ list_formats shows every size. The design rules follow below, and
 style_guide('<brief in a few words>') returns the matching archetype.
 Floor: text in the safe zone; body >= minimum; contrast >= 4.5:1;
 never cover a face. Start from create_design + add ops, never copy
-(api_info items: full examples). Preview each batch; check_design,
-then export.
+(api_info items: full examples). Build the whole page in one or two
+batches, then preview and check_design once; fix, look again, export.
 
 Rules:
 ${styleGuideTool()}
@@ -110,7 +110,8 @@ const DOCS: Record<string, string> = {
     "covered (note: a picture drawn over text, check it in preview), empty_design, empty_band " +
     "(note: a strip taller than 25 % of the page holds nothing), " +
     "all_centered (note: every text is centred), " +
-    "contrast (WCAG, against what is really behind the text; contrast_picture note on photos), empty_text, photo_empty " +
+    "contrast (WCAG, against what is really behind the text; on a photo the painted pixels are measured: warn when a quarter of the letters read under 3:1, " +
+    "contrast_picture note when they cannot be measured), photo_and_text (note: a photo with text laid on it and nothing else), empty_text, photo_empty " +
     "(warn when the frame has no image), font_families (warn past 2 families). " +
     "image_failed (error when a remote image does not load: pick another src). " +
     "Score: 100 minus 20 per error and 8 per warn; notes (info) never lower it. " +
@@ -166,6 +167,10 @@ export function styleGuideTool(topic: unknown = ""): string {
   if (typeof topic === "string" && !key.startsWith("type:")) {
     const found = matchBrief(topic, GUIDES);
     if (found) return found;
+    // A brief of several words that fits no archetype is still a brief, not a mistyped topic.
+    if (/\s/.test(topic.trim())) {
+      return `No archetype fits this brief: design it from the base rules (overview has them), or take the closest one below.\n${GUIDES["types"] ?? ""}`;
+    }
     return toolError("Unknown topic. Try: " + Object.keys(GUIDES).sort().join(", ") + ", or describe the brief in a few words");
   }
   return toolError("Unknown topic. Try: " + Object.keys(GUIDES).sort().join(", "));
