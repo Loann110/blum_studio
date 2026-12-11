@@ -21,6 +21,8 @@
     <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Loann110/blum_studio/ci.yml?branch=main&style=flat-square&logo=github&label=CI">
   </a>
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-offline-2f4f7f?style=flat-square">
+  <a href="https://www.npmjs.com/package/blum-studio"><img alt="npm downloads per month" src="https://img.shields.io/npm/dm/blum-studio?style=flat-square&logo=npm&label=downloads&color=2b2f36"></a>
+  <a href="https://hol.org/registry/plugins/loann110%2Fblum_studio"><img alt="Trust score on the HOL Registry" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3Dloann110%252Fblum_studio%26metric%3Dtrust%26style%3Dflat-square%26label%3DHOL%2520trust"></a>
 </p>
 
 <p align="center">
