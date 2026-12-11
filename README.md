@@ -21,6 +21,8 @@
     <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Loann110/blum_studio/ci.yml?branch=main&style=flat-square&logo=github&label=CI">
   </a>
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-offline-2f4f7f?style=flat-square">
+  <a href="https://www.npmjs.com/package/blum-studio"><img alt="npm downloads per month" src="https://img.shields.io/npm/dm/blum-studio?style=flat-square&logo=npm&label=downloads&color=2b2f36"></a>
+  <a href="https://hol.org/registry/plugins/loann110%2Fblum_studio"><img alt="Trust score on the HOL Registry" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3Dloann110%252Fblum_studio%26metric%3Dtrust%26style%3Dflat-square%26label%3DHOL%2520trust"></a>
 </p>
 
 <p align="center">
@@ -272,10 +274,10 @@ Settings writes the keys to a `.env` file next to your designs folder (the repo 
 
 ## Roadmap
 
-- **Now, 0.0.1:** fixes, and the best design for the fewest tokens. Animation will ask more of an agent, so each design has to be cheap first.
-- **Next, 0.0.2:** 2D animation. Blum Studio becomes a 2D design MCP server for motion as well as pages: short videos for YouTube Shorts and Instagram, and real PowerPoint slides with transitions and effects.
+- **Now, 0.0.2:** fixes, and the best design for the fewest tokens. Animation will ask more of an agent, so each design has to be cheap first.
+- **Next, 0.0.3:** 2D animation. Blum Studio becomes a 2D design MCP server for motion as well as pages: short videos for YouTube Shorts and Instagram, and real PowerPoint slides with transitions and effects.
 
-None of 0.0.2 is available yet.
+None of 0.0.3 is available yet.
 
 ## License and credits
 
