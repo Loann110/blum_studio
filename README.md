@@ -272,10 +272,10 @@ Settings writes the keys to a `.env` file next to your designs folder (the repo 
 
 ## Roadmap
 
-- **Now, 0.0.1:** fixes, and the best design for the fewest tokens. Animation will ask more of an agent, so each design has to be cheap first.
-- **Next, 0.0.2:** 2D animation. Blum Studio becomes a 2D design MCP server for motion as well as pages: short videos for YouTube Shorts and Instagram, and real PowerPoint slides with transitions and effects.
+- **Now, 0.0.2:** fixes, and the best design for the fewest tokens. Animation will ask more of an agent, so each design has to be cheap first.
+- **Next, 0.0.3:** 2D animation. Blum Studio becomes a 2D design MCP server for motion as well as pages: short videos for YouTube Shorts and Instagram, and real PowerPoint slides with transitions and effects.
 
-None of 0.0.2 is available yet.
+None of 0.0.3 is available yet.
 
 ## License and credits
 
