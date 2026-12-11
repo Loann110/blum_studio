@@ -232,7 +232,7 @@ export function readStable(file: string): string {
 
 // Rapid successive saves can collide with a scan holding the destination:
 // retry briefly instead of failing the request.
-function replaceAtomicallySync(tmp: string, target: string): void {
+export function replaceAtomicallySync(tmp: string, target: string): void {
   let last: unknown;
   for (let i = 0; i < 8; i++) {
     try {

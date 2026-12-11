@@ -14,6 +14,7 @@
     "scripts/start.mjs",
     "scripts/install-chromium.mjs",
     "server/dist",
+    "!server/dist/js",
     "server/package.json",
     "server/browsers.json",
     "ui/dist",

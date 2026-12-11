@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { root } from "../paths.js";
 import { commandText, runCommand, type CommandResult, type PlanStep } from "./run.js";
-import { appInstalled, configConnect, configConnected, configDisconnect, cursorFile, desktopFile, SERVER_NAME } from "./config-file.js";
+import { appInstalled, configConnect, configConnected, configDisconnect, cursorFile, desktopFile, freebuffFile, SERVER_NAME } from "./config-file.js";
 
 export interface AgentState {
   installed: boolean;
@@ -261,4 +261,16 @@ function configApp(id: string, name: string, file: () => string, installUrl?: st
 const claudeDesktop = configApp("claude-desktop", "Claude Desktop", desktopFile);
 const cursor = configApp("cursor", "Cursor", cursorFile, "https://cursor.com");
 
-export const ADAPTERS: AgentAdapter[] = [claudeCode, codex, antigravity, muse, claudeDesktop, cursor];
+// Freebuff has no command to add a server and no headless mode: it reads ~/.agents/mcp.json, a folder
+// that is not its own. Its install shows in its data folder, and connecting creates the config folder.
+const freebuffConfig = configApp("freebuff", "Freebuff", freebuffFile, "https://www.npmjs.com/package/freebuff");
+const freebuff: AgentAdapter = {
+  ...freebuffConfig,
+  detect: async () => ({ installed: fs.existsSync(path.join(os.homedir(), ".config", "manicode")) }),
+  async connect(): Promise<void> {
+    fs.mkdirSync(path.dirname(freebuffFile()), { recursive: true });
+    return freebuffConfig.connect();
+  },
+};
+
+export const ADAPTERS: AgentAdapter[] = [claudeCode, codex, antigravity, muse, claudeDesktop, cursor, freebuff];

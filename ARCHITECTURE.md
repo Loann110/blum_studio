@@ -72,6 +72,7 @@ Pure TypeScript with no DOM. Runs in the browser and in Node.
 | Path | Owns |
 |---|---|
 | `index.ts` | The public API. Everything outside the engine imports from here. |
+| `errors.ts` | `EngineError`, the one error the engine throws on a bad design or op. |
 | `model.ts`, `formats.ts` | Document types; page formats and safe margins. |
 | `names.ts` | Rules for colour, shape, pattern and filter names. |
 | `sources.ts` | The one image-source rule (media, bundled assets, remote, image data URIs), shared with the render. |
@@ -169,15 +170,15 @@ tool.
 | `resources.ts` | Fonts, stickers, photos and masks, for both APIs. |
 | `lint.ts` | The engine's design check, with text overflow measured on the real fonts and overlaps judged on the painted pixels. |
 | `sessions.ts` | Create-page sessions, stored in `designs/.sessions/`. |
-| `stock.ts` | Stock photo keys (Blum Assets, Pexels, Pixabay, in the user's `.env` next to the designs folder), search and stock-id resolution. |
+| `stock.ts` | Stock photo keys (Blum Assets, Pexels, Pixabay, Unsplash, in the user's `.env` next to the designs folder), search and stock-id resolution. |
 | `blum-assets.ts` | Blum Assets, the Blum Labs image library, with the API key of an account (`BLUM_ASSETS_API_KEY`): search, `blum:<id>` resolution with licence and credit line. `BLUM_ASSETS_URL` points at another instance; its host is then the one exception to the download guard. |
-| `routes/` | HTTP endpoints: designs, ops, media, export, resources, agents, stock, and `console/` for agent runs. |
+| `routes/` | HTTP endpoints: designs, ops, media, export, resources, agents, stock, and `console/` for agent runs, their sessions and their attached files. |
 | `mcp/main.ts` | The MCP server and its tool table. |
-| `mcp/trust.ts` | Argument checks shared by every tool: ids, paths, sticker refs. |
-| `mcp/tools/` | Tool implementations, one file per group (`vector.ts` is the `draw_svg` workshop; `fit.ts` sets each text box touched by `apply_ops` to its measured height). |
-| `mcp/compact.ts`, `mcp/item-examples.ts` | Short text replies; one valid example per item type. |
-| `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG (one page), PDF (every page), text measurement, ink inspection (`ink.ts`: each item's painted pixels, for `check_design`), background removal, request guard. |
-| `agents/` | Detecting and connecting AI agents (Claude Code, Codex, Antigravity, Muse, Claude Desktop, Cursor), and running Claude Code or Antigravity for the Create page. |
+| `mcp/trust.ts`, `mcp/schemas.ts` | Argument checks shared by every tool (ids, paths, sticker refs); the input schemas of the tools. |
+| `mcp/tools/` | Tool implementations, one file per group (`vector.ts` is the `draw_svg` workshop; `components.ts` is `draw_component` and `get_component`: the picture and its source, `component-<hash>.png` and `.json`, go to `media/`, and the design holds an ordinary image item whose colours do not follow the palettes; its texts become text items above it, except a logo's; `fit.ts` sets each text box touched by `apply_ops` to its measured height). |
+| `mcp/compact.ts`, `mcp/item-examples.ts`, `mcp/component-items.ts` | Short text replies; one valid example per item type; the text items of a component, found again when it is moved or redrawn. |
+| `export/` | One shared Chromium (downloaded on first launch or export, never with the install); PNG (one page), PDF (the pages asked for, all by default), text measurement, ink inspection (`ink.ts`: each item's painted pixels, for `check_design`), background removal, request guard, component drawing (`component.ts`: an agent's html, css and js drawn once in a page closed to the network; `component-texts.ts`: its texts, read in that page and left out of the picture). |
+| `agents/` | Detecting and connecting AI agents (Claude Code, Codex, Antigravity, Muse, Claude Desktop, Cursor, Freebuff), and running Claude Code, Antigravity or Codex for the Create page (`console.ts`), with the models and efforts each one offers (`models.ts`). |
 | `node.d.ts` | Minimal Node type declarations, so the server builds without `@types/node`. |
 | `test/` | The server suite (`node:test`), one file per route group and MCP group, plus `csrf` (cross-site write guard), `mcp-templates` (examples refuse MCP writes), `mcp-errors` (one error shape, friendly messages) and `concurrency` (independent writers keep every item). |
 
@@ -189,7 +190,9 @@ tool.
 - The server listens on `127.0.0.1` only.
 - Routes that change state or start a process need the `X-Blum-Request: 1`
   header and a local `Origin`, which blocks requests from other websites.
-- Agent processes get their prompt as a single argument and never go through
-  a shell. On the Create page, Claude Code may only use the Blum MCP tools.
+- An agent process gets its prompt as a single argument, or on stdin for Codex
+  (on Windows its npm command file runs through `cmd.exe`), never as text a
+  shell reads. On the Create page, the agent may only use the Blum MCP tools
+  and read the files attached to its messages.
 - Every MCP argument and every HTTP body is validated before it reaches the
   engine or the disk.

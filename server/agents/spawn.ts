@@ -12,6 +12,7 @@ export interface SpawnOpts {
   cwd: string;
   env: Record<string, string>;
   timeoutMs: number;
+  stdin?: string; // written to the process, then closed
   onLine(line: string): void;
   onStderr?(text: string): void;
 }
@@ -110,7 +111,7 @@ function realSpawn(program: string, args: string[], opts: SpawnOpts): ActiveSpaw
     const child = spawn(file, argv, {
       cwd: opts.cwd,
       env: { ...process.env, ...opts.env },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [opts.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       detached: process.platform !== "win32",
       windowsHide: true,
     });
@@ -119,6 +120,7 @@ function realSpawn(program: string, args: string[], opts: SpawnOpts): ActiveSpaw
       killTree(child.pid as number);
       finish({ status: null, missing: false, timedOut: true, killed: true });
     }, opts.timeoutMs);
+    child.stdin?.end(opts.stdin);
     let out = "";
     child.stdout?.on("data", (chunk: Buffer) => {
       out += chunk.toString("utf-8");

@@ -64,6 +64,8 @@ export async function blumSearch(access: BlumAccess, query: string, perPage: num
   const body = await api(access, `/api/v1/search?q=${encodeURIComponent(query)}&limit=${perPage}`);
   const results = Array.isArray(body.results) ? (body.results as Array<Record<string, unknown>>) : [];
   return results.map((a) => {
+    // A small copy anyone can load; the file itself comes through import_image('blum:<id>').
+    const thumb = typeof a.thumbnail === "string" ? a.thumbnail : "";
     const size = Array.isArray(a.size) ? a.size : [];
     const colors = Array.isArray(a.colors) ? a.colors : [];
     const id = String(a.id);
@@ -77,8 +79,8 @@ export async function blumSearch(access: BlumAccess, query: string, perPage: num
       color: typeof colors[0] === "string" ? colors[0] : undefined,
       photographer: "",
       page: `${access.base.origin}/assets/${id}`,
-      // A small copy anyone can load; the file itself comes through import_image('blum:<id>').
-      url: typeof a.thumbnail === "string" ? a.thumbnail : "",
+      url: thumb,
+      thumb,
     };
   });
 }

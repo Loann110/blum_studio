@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { designsDir } from "./paths.js";
+import { replaceAtomicallySync } from "./store.js";
 import type { ConsoleEvent } from "./agents/console.js";
 
 export interface ConsoleSession {
@@ -12,6 +13,7 @@ export interface ConsoleSession {
   title: string;
   agent: string;
   model?: string; // absent on sessions made before the model choice: they run on the default
+  effort?: string; // same
   agentSessionId?: string;
   designIds: string[];
   format: string;
@@ -64,16 +66,17 @@ function writeSession(session: ConsoleSession): void {
   const file = fileOf(session.id);
   const tmp = path.join(sessionsDir(), `.tmp-${process.pid}-${Date.now()}`);
   fs.writeFileSync(tmp, JSON.stringify(session, null, 2), "utf-8");
-  fs.renameSync(tmp, file);
+  replaceAtomicallySync(tmp, file);
 }
 
-export function newSession(title: string, agent: string, format: string, model?: string): ConsoleSession {
+export function newSession(title: string, agent: string, format: string, model?: string, effort?: string): ConsoleSession {
   const now = Date.now();
   const session: ConsoleSession = {
     id: `${now.toString(36)}-${crypto.randomBytes(3).toString("hex")}`,
     title: title.trim().slice(0, 80) || "Untitled",
     agent,
     model,
+    effort,
     designIds: [],
     format,
     status: "running",

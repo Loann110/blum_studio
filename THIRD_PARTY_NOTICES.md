@@ -47,13 +47,15 @@ and pinned commits are in [assets/stickers/README.md](assets/stickers/README.md)
 under the [Unsplash License](https://unsplash.com/license). No photo file
 ships with the repository.
 
-Images an agent imports from a stock service are downloaded at your request,
-with your own key, and are not part of Blum Studio. Each keeps the terms of
-its service: the [Pexels License](https://www.pexels.com/license/), the
-[Pixabay Content License](https://pixabay.com/service/license-summary/), or,
-for [Blum Assets](https://assets.blummaker.com), the open licence of the
-image's source (CC0, CC BY or public domain), which Blum Studio saves next to
-the imported file.
+Images you or your agent import from a stock service are downloaded at your
+request (or, for Unsplash, shown from its own address), with your own key, and
+are not part of Blum Studio. Each keeps the terms of its service: the
+[Pexels License](https://www.pexels.com/license/), the
+[Pixabay Content License](https://pixabay.com/service/license-summary/), the
+[Unsplash License](https://unsplash.com/license), or, for
+[Blum Assets](https://assets.blummaker.com), the open licence of the image's
+source (CC0, CC BY or public domain), which Blum Studio saves next to the
+imported file.
 
 ## Background removal model
 

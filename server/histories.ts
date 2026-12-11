@@ -3,7 +3,7 @@
 // to the designs (designs/.history/<id>.json), so a restart keeps them.
 import fs from "node:fs";
 import path from "node:path";
-import { readStable, type Design } from "./store.js";
+import { readStable, replaceAtomicallySync, type Design } from "./store.js";
 import { designsDir } from "./paths.js";
 
 const CAPACITY = 100;
@@ -72,7 +72,7 @@ export class PersistentHistory {
       JSON.stringify({ past: this.past.slice(-this.capacity), future: this.future.slice(-this.capacity) }),
       "utf-8",
     );
-    fs.renameSync(tmp, historyPath(this.id));
+    replaceAtomicallySync(tmp, historyPath(this.id));
   }
 
   push(doc: Design, coalesce?: string | null): void {

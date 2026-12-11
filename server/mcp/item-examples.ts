@@ -73,6 +73,9 @@ export function itemExamplesDoc(): string {
     "size: set width and y, never compute the height. letterSpacing also widens or eats the spaces: strong negative tracking " +
     "makes words collide, use a condensed font instead. Width/height are the unrotated size: a box turned by angle a " +
     "covers about w*cos(a) + h*sin(a). After each batch, preview and check_design (it reports wrapped text that overflows).\n" +
+    "For what items cannot express (a chart, a perforated ticket, a woven pattern, a generated grid, layered CSS effects), " +
+    "draw_component renders html/css/js offline into an image item, and its texts into text items above it (logo: true " +
+    "keeps a logo's lettering in the picture). A photo the visitor must replace stays a photo item; its colours ignore the palettes. The picture is still: no animation.\n" +
     lines.join("\n")
   );
 }

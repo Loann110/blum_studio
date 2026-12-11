@@ -130,6 +130,11 @@ test("the HTTP API creates pages, edits the page the editor shows and serves its
     assert.equal(png.headers.get("content-type"), "image/png");
     assert.deepEqual(pngSize(await png.bytes()), [1748, 2480]);
     assert.equal((await c.get(`/api/designs/${made.id}/png?page=3`)).status, 400);
+    // ?pages keeps some of the PDF's pages, and the file of the whole design stays whole.
+    const pagesOf = async (query: string): Promise<number | undefined> =>
+      Buffer.from(await (await c.get(`/api/designs/${made.id}/pdf${query}`)).bytes()).toString("latin1").match(/\/Type\s*\/Page[^s]/g)?.length;
+    assert.deepEqual([await pagesOf(""), await pagesOf("?pages=2"), await pagesOf("?pages=2,1,2")], [2, 1, 2]);
+    for (const bad of ["3", "0", "1,x", ""]) assert.equal((await c.get(`/api/designs/${made.id}/pdf?pages=${bad}`)).status, 400, bad);
     assert.equal(((await c.get("/api/designs")).json() as Array<{ id: string; pages: number }>).find((r) => r.id === made.id)?.pages, 2);
     assert.equal((await c.post("/api/designs", { name: "Too many", format: "a5", pages: 99 })).status, 400);
   } finally {

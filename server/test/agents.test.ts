@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runCommand, setRunner, type CommandResult, type Runner } from "../agents/run.js";
+import { ADAPTERS, type AgentAdapter } from "../agents/adapters.js";
 import { configConnect, configConnected, configDisconnect } from "../agents/config-file.js";
 import { root } from "../paths.js";
 import { liveServer, useTempDesigns } from "./helpers.js";
@@ -60,7 +61,7 @@ test("list reports every known agent with its install state", async () => {
     const agents = res.json() as Array<Record<string, unknown>>;
     assert.deepEqual(
       agents.map((a) => a.id),
-      ["claude-code", "codex", "antigravity", "muse", "claude-desktop", "cursor"],
+      ["claude-code", "codex", "antigravity", "muse", "claude-desktop", "cursor", "freebuff"],
     );
     const claude = agents[0];
     assert.equal(claude.name, "Claude Code");
@@ -275,4 +276,30 @@ test("config never overwrites invalid JSON", () => {
   assert.throws(() => configDisconnect(file, "Cursor"), /not valid JSON/);
   assert.equal(fs.readFileSync(file, "utf-8"), "{ not json");
   assert.equal(fs.existsSync(`${file}.bak`), false);
+});
+
+test("Freebuff shows by its data folder and connects in a home config folder it creates", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "blum-home-"));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  try {
+    const freebuff = ADAPTERS.find((a) => a.id === "freebuff") as AgentAdapter;
+    assert.equal((await freebuff.detect()).installed, false);
+    fs.mkdirSync(path.join(home, ".config", "manicode"), { recursive: true });
+    assert.equal((await freebuff.detect()).installed, true);
+    assert.equal(await freebuff.status(), false);
+    await freebuff.connect();
+    const config = JSON.parse(fs.readFileSync(path.join(home, ".agents", "mcp.json"), "utf-8")) as {
+      mcpServers: Record<string, { command: string }>;
+    };
+    assert.equal(config.mcpServers["blum-studio"]?.command, "node");
+    assert.equal(await freebuff.status(), true);
+    await freebuff.disconnect();
+    assert.equal(await freebuff.status(), false);
+  } finally {
+    process.env.HOME = saved.HOME;
+    process.env.USERPROFILE = saved.USERPROFILE;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

@@ -21,6 +21,7 @@ type Mode = "ok" | "invalid" | "error";
 interface FakeStock {
   base: string;
   blumKeys: string[]; // the Authorization header of each Blum Assets call
+  unsplash: string[]; // each Unsplash call: its Authorization header and path
   close(): Promise<void>;
 }
 
@@ -30,6 +31,7 @@ function startFakeStock(pexels: Mode, pixabay: Mode = "ok"): Promise<FakeStock> 
   return new Promise((resolve) => {
     let port = 0;
     const blumKeys: string[] = [];
+    const unsplash: string[] = [];
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://x");
       const host = `http://127.0.0.1:${port}`;
@@ -74,6 +76,26 @@ function startFakeStock(pexels: Mode, pixabay: Mode = "ok"): Promise<FakeStock> 
         res.end();
         return;
       }
+      // Unsplash: one key is refused, one has used its hour.
+      if (url.pathname.startsWith("/unsplash/")) {
+        unsplash.push(`${String(req.headers.authorization ?? "")} ${url.pathname}${url.search}`);
+        if (req.headers.authorization === "Client-ID wrong_unsplash") return json(401, { errors: ["OAuth error: The access token is invalid"] });
+        if (req.headers.authorization === "Client-ID spent_unsplash") {
+          res.writeHead(403, { "x-ratelimit-remaining": "0" });
+          res.end("Rate Limit Exceeded");
+          return;
+        }
+        const photo = (id: string, api = host): unknown => ({
+          id, width: 4000, height: 6000, color: "#264059", description: null, alt_description: "fog over pines",
+          urls: { raw: `https://images.unsplash.com/photo-1?ixid=abc&ixlib=rb-4`, regular: "https://images.unsplash.com/photo-1?ixid=abc&w=1080" },
+          links: { html: `https://unsplash.com/photos/${id}`, download_location: `${api}/unsplash/photos/${id}/download?ixid=abc` },
+          user: { name: "U. Photographer" },
+        });
+        if (url.pathname === "/unsplash/search/photos") return json(200, { results: [photo("aB3_-xYz012")] });
+        if (url.pathname === "/unsplash/photos/aB3_-xYz012") return json(200, photo("aB3_-xYz012"));
+        if (url.pathname === "/unsplash/photos/away") return json(200, photo("away", "http://127.0.0.2"));
+        if (url.pathname === "/unsplash/photos/aB3_-xYz012/download") return json(200, { url: "https://images.unsplash.com/photo-1" });
+      }
       if (url.pathname === "/v1/search") {
         if (pexels === "invalid") return json(401, {});
         if (pexels === "error") return json(500, {});
@@ -102,7 +124,7 @@ function startFakeStock(pexels: Mode, pixabay: Mode = "ok"): Promise<FakeStock> 
       const addr = server.address();
       if (addr && typeof addr === "object") {
         port = (addr as { port: number }).port;
-        resolve({ base: `http://127.0.0.1:${port}`, blumKeys, close: () => new Promise<void>((r) => server.close(() => r())) });
+        resolve({ base: `http://127.0.0.1:${port}`, blumKeys, unsplash, close: () => new Promise<void>((r) => server.close(() => r())) });
       } else {
         setTimeout(ready, 25);
       }
@@ -116,7 +138,7 @@ test("keys are stored but never returned; status reports true/false", async () =
   process.env.PEXELS_API_BASE = `${fake.base}/v1`;
   const c = await liveServer();
   try {
-    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: false, pixabay: false });
+    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: false, pixabay: false, unsplash: false });
 
     const key = "sekrit-pexels-123";
     const saved = await c.post("/api/stock", { service: "pexels", key });
@@ -126,13 +148,13 @@ test("keys are stored but never returned; status reports true/false", async () =
     assert.ok(!saved.text.includes(key), "the key must never appear in an API answer");
     assert.ok(!JSON.stringify(body).includes(key));
 
-    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: true, pixabay: false });
+    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: true, pixabay: false, unsplash: false });
     assert.ok(!(await c.get("/api/stock")).text.includes(key));
 
     const removed = (await c.post("/api/stock", { service: "pexels", key: "" })).json() as { status: string; pexels: boolean };
     assert.equal(removed.status, "not set");
     assert.equal(removed.pexels, false);
-    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: false, pixabay: false });
+    assert.deepEqual((await c.get("/api/stock")).json(), { blum: false, pexels: false, pixabay: false, unsplash: false });
   } finally {
     await c.close();
     await fake.close();
@@ -298,8 +320,89 @@ test("without a key or an address, Blum Assets is simply not searched, and its i
   assert.ok(!rows.some((r) => typeof r.note === "string" && String(r.note).includes("blum")), JSON.stringify(rows.slice(-2)));
   assert.ok(rows.some((r) => String(r.note ?? "").includes("no stock photo service is set")), "an agent learns why no stock came back");
   assert.ok(err(await importImageTool(made.id, "blum:ast_tree1", "hero")).includes("Blum Assets key is not set (add it in Settings)"));
-  for (const bad of ["pexels:abc", "pixabay:", "blum:../x"]) {
+  for (const bad of ["pexels:abc", "pixabay:", "blum:../x", "unsplash:../me", "unsplash:"]) {
     assert.ok(err(await importImageTool(made.id, bad, "hero")).includes("is not a stock id"), bad);
+  }
+});
+
+test("an Unsplash photo is shown from its own address, reported as a download and credited", async () => {
+  const fake = await startFakeStock("ok");
+  process.env.UNSPLASH_API_BASE = `${fake.base}/unsplash`;
+  process.env.UNSPLASH_ACCESS_KEY = "good_unsplash";
+  const made = JSON.parse(createDesignTool("Unsplash", "story")) as { id: string };
+  const id = "unsplash:aB3_-xYz012";
+  try {
+    const row = (JSON.parse(await listResourcesTool("photos", "fog & pines")) as Array<Record<string, unknown>>).find((r) => r.id === id);
+    assert.deepEqual([row?.description, row?.photographer, row?.width], ["fog over pines", "U. Photographer", 4000]);
+    assert.deepEqual(fake.unsplash, ["Client-ID good_unsplash /unsplash/search/photos?query=fog%20%26%20pines&per_page=10"]);
+
+    fake.unsplash.length = 0;
+    const got = JSON.parse(await importImageTool(made.id, id, "hero")) as Record<string, string>;
+    const src = new URL(got.src);
+    assert.equal(src.host, "images.unsplash.com");
+    assert.deepEqual([src.searchParams.get("ixid"), src.searchParams.get("w")], ["abc", "2000"]);
+    assert.equal(got.path, undefined);
+    assert.equal(got.attribution, "Photo by U. Photographer on Unsplash");
+    assert.ok(got.page.endsWith("?utm_source=blum_studio&utm_medium=referral"), got.page);
+    assert.deepEqual(fake.unsplash, [
+      "Client-ID good_unsplash /unsplash/photos/aB3_-xYz012",
+      "Client-ID good_unsplash /unsplash/photos/aB3_-xYz012/download?ixid=abc",
+    ]);
+
+    // A cut-out would be a copy: refused before anything is reported.
+    fake.unsplash.length = 0;
+    assert.ok(err(await importImageTool(made.id, id, "hero", true)).includes("background cannot be removed"));
+    assert.deepEqual(fake.unsplash, []);
+    // The key is never sent to another host than the API's.
+    assert.ok(err(await importImageTool(made.id, "unsplash:away", "hero")).includes("unexpected download address"));
+
+    assert.equal(await probeStock("unsplash", "good_unsplash"), "connected");
+    assert.equal(await probeStock("unsplash", "wrong_unsplash"), "invalid key");
+    // A key that used its hour is not a wrong key.
+    assert.match(await probeStock("unsplash", "spent_unsplash"), /^unavailable: the key has used its requests/);
+  } finally {
+    await fake.close();
+    delete process.env.UNSPLASH_API_BASE;
+    delete process.env.UNSPLASH_ACCESS_KEY;
+  }
+});
+
+test("the editor searches the services and brings a photo in by its id", async () => {
+  const fake = await startFakeStock("ok", "error");
+  Object.assign(process.env, {
+    PEXELS_API_KEY: "good_pexels", PEXELS_API_BASE: `${fake.base}/v1`,
+    PIXABAY_API_KEY: "good_pixabay", PIXABAY_API_BASE: `${fake.base}/api`,
+    UNSPLASH_ACCESS_KEY: "good_unsplash", UNSPLASH_API_BASE: `${fake.base}/unsplash`,
+  });
+  setStockImageResolver(async () => ["127.0.0.1"]);
+  const made = JSON.parse(createDesignTool("Editor stock", "story")) as { id: string };
+  const client = await liveServer();
+  const headers = { "content-type": "application/json", "X-Blum-Request": "1", origin: new URL(client.base).origin };
+  const post = (url: string, body: unknown, head: Record<string, string> = headers) => client.raw(url, { method: "POST", headers: head, body: JSON.stringify(body) });
+  try {
+    // Another site's page cannot spend the user's keys.
+    assert.equal((await post("/api/stock/search", { query: "jazz" }, { "content-type": "application/json" })).status, 403);
+    assert.equal((await post("/api/stock/search", { query: " " })).status, 400);
+    assert.deepEqual(fake.unsplash, []);
+    const got = (await post("/api/stock/search", { query: "jazz" })).json() as { photos: Array<{ id: string; thumb: string }>; notes: string[]; unset: string[] };
+    assert.deepEqual(got.photos.map((p) => p.id), ["pexels:42", "unsplash:aB3_-xYz012"]);
+    assert.ok(got.photos.every((p) => p.thumb.startsWith("http")));
+    assert.deepEqual(got.notes, ["pixabay unavailable: HTTP 500"]);
+    assert.deepEqual(got.unset, ["blum"]);
+
+    const media = `/api/designs/${made.id}/media`;
+    const stored = (await post(media, { stock: "pexels:123" })).json() as { src: string };
+    assert.ok(stored.src.startsWith("media/"), JSON.stringify(stored));
+    // Unsplash keeps its own address, with the credit to give.
+    const linked = (await post(media, { stock: "unsplash:aB3_-xYz012" })).json() as { src: string; attribution: string };
+    assert.equal(new URL(linked.src).host, "images.unsplash.com");
+    assert.equal(linked.attribution, "Photo by U. Photographer on Unsplash");
+    assert.equal((await post(media, { stock: "../../secret" })).status, 400);
+  } finally {
+    setStockImageResolver(undefined);
+    await client.close();
+    await fake.close();
+    for (const name of ["PEXELS_API_KEY", "PEXELS_API_BASE", "PIXABAY_API_KEY", "PIXABAY_API_BASE", "UNSPLASH_ACCESS_KEY", "UNSPLASH_API_BASE"]) delete process.env[name];
   }
 });
 
