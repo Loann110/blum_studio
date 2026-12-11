@@ -23,13 +23,19 @@
   <img alt="Runs locally" src="https://img.shields.io/badge/runs-offline-2f4f7f?style=flat-square">
 </p>
 
+<p align="center">
+  <img src="docs/showcase.webp" width="100%" alt="The sixteen example designs: a headphone story, a dog day care post, a magazine cover, a chocolate cake post, an Amalfi travel story, an exhibition flyer, a drift night banner, an open air cinema poster, a club night post, an aperitivo post, two CVs, a ramen menu, a pitch deck, a wedding invitation and a flower fair post">
+  <br>
+  <sub>The sixteen examples that ship with Blum Studio. Every one is an editable file you can open, change and export.</sub>
+</p>
+
 ```sh
 npx blum-studio
 ```
 
 <p align="center">
   Node.js 20 is the only requirement, with no account to create. Your design files stay on your disk.<br>
-  API keys are optional: they only add <a href="#stock-photos">stock photo search</a>.
+  <a href="#try-it-for-free">You can try it without paying for an AI plan.</a> API keys are optional: they only add <a href="#stock-photos">stock photo search</a>.
 </p>
 
 <p align="center">
@@ -40,17 +46,15 @@ npx blum-studio
   <a href="ARCHITECTURE.md">Architecture</a>
 </p>
 
-<br>
-
-<p align="center">
-  <img src="docs/showcase.jpg" width="100%" alt="Twelve designs made with Blum Studio: a sneaker drop, a bakery menu, two CVs, a launch banner, a retreat story, a jazz poster, a sale story, a restaurant post, a property listing, a wedding invitation and a pottery flyer">
-  <br>
-  <sub>The twelve examples that ship with Blum Studio. Every one is an editable file you can open, change and export.</sub>
-</p>
-
 ## Why not an image generator?
 
 An image generator hands you pixels. When the date is wrong or a word is misspelt, the only fix is another prompt, and the next picture is a different one. Blum Studio gives your agent the tools a designer works with, so what comes back is a layout.
+
+<p align="center">
+  <img src="docs/layers.webp" width="100%" alt="A dog day care post, then the same post taken apart into its layers: background, shapes, title, photo cut-out, badge and address">
+  <br>
+  <sub>One design, taken apart. The title is text, the beagle is a photo you can swap, and the badge moves on its own.</sub>
+</p>
 
 | | Image generator | Blum Studio |
 |---|---|---|
@@ -85,23 +89,35 @@ It is free and open source, and it runs on the agent you already use: no second 
   </tr>
 </table>
 
-And the material to build with: 59 font families, 3,700 stickers and icons, 145 photos, 12 textures and twelve example designs.
+And the material to build with: 59 font families, 3,700 stickers and icons, 145 photos, 12 textures and sixteen example designs.
 
 ## From your terminal
 
-Blum Studio is not an app you have to learn: it is a set of tools your agent calls. Connect it once, then ask in plain words, in Claude Code, Codex or any MCP client:
+Blum Studio is not an app you have to learn: it is a set of tools your agent calls. Connect it once, then ask in plain words, in Freebuff, Codex, Antigravity, Claude Code or any MCP client:
 
-> A story for the opening of our coffee bar on Saturday, with a photo.<br>
-> The title is too small, and add the address at the bottom.<br>
-> Now the same as an A5 flyer, exported as a PDF for the printer.
+> An A3 poster for our open air cinema, with a reel as the moon.<br>
+> Put the title on one line, and add that it is free.<br>
+> Export it for the printer.
 
-The agent picks a photo, lays out the page, looks at a preview, fixes what it sees and exports the file.
+The agent draws the page, looks at a preview, fixes what it sees and exports the file.
 
 <p align="center">
-  <img src="docs/terminal.jpg" width="100%" alt="A Claude Code session in a terminal: three prompts ask for a coffee bar opening story, a better layout and the address; the agent calls Blum Studio tools (create_design, apply_ops, preview, check_design, export_png) and exports kumo.png, shown on the right">
+  <img src="docs/terminal.webp" width="100%" alt="An illustration of a terminal with Freebuff, Codex and Antigravity tabs: three prompts ask for an open air cinema poster, the agent calls Blum Studio tools (create_design, draw_svg, apply_ops, preview, check_design, export_pdf), and the finished poster is shown on the right">
   <br>
-  <sub>A real Claude Code session, shortened: three prompts, the tools the agent called, and the PNG it exported (about 2 minutes in all).</sub>
+  <sub>An illustration of the steps, not a recording. The poster is one of the examples.</sub>
 </p>
+
+### Try it for free
+
+Blum Studio costs nothing, and you do not need a paid AI plan to use it now and then. Three agents have a free way in:
+
+| Agent | What is free | Where you ask |
+|---|---|---|
+| [Freebuff](https://freebuff.com) | The whole agent: it is paid for by ads, with no subscription | Its terminal or its desktop app |
+| [Codex](https://developers.openai.com/codex/pricing) | An allowance with a free ChatGPT account | Your terminal, or Blum's Create page |
+| [Antigravity](https://antigravity.google/docs/plans) | An allowance that refills every week | Your terminal, or Blum's Create page |
+
+Use a bit of each. When one runs out, go on with another: your designs are files on your disk, so any agent can open the one you started. On the Create page, the next agent gets the conversation too. For a few designs a week, the free allowances are usually enough. Each service sets its own limits and can change them, so check its page.
 
 ## How it works
 
@@ -112,18 +128,18 @@ The agent picks a photo, lays out the page, looks at a preview, fixes what it se
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/app-create.jpg" width="100%" alt="The Create page with a design prompt, an attached reference photo and brand notes">
-      <br><sub><b>Create:</b> describe your design, attach your own files, pick a format, and send it to the agent.</sub>
+      <img src="docs/app-create.webp" width="100%" alt="The Create page with a prompt for a dog day care post, an attached photo and brand notes, and the choice of agent, model, effort and format">
+      <br><sub><b>Create:</b> describe your design, attach your files, then pick the agent, its model and a format.</sub>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/app-editor.jpg" width="100%" alt="The editor with the sneaker story open and its title selected">
+      <img src="docs/app-editor.webp" width="100%" alt="The editor with the dog day care post open, its layers listed and its title selected">
       <br><sub><b>Editor:</b> every agent edit stays a layer you can select and change.</sub>
     </td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/app-designs.jpg" width="100%" alt="The Designs gallery showing the twelve example designs">
+  <img src="docs/app-designs.webp" width="100%" alt="The Designs gallery showing the example designs in story, post, poster, flyer, CV and slide formats">
   <br>
   <sub>The gallery refreshes live while an agent works.</sub>
 </p>
@@ -144,7 +160,7 @@ Each finding names the item and the number that was measured, and the whole desi
 Text-heavy documents are first-class: columns, bullet lists, justified paragraphs, real fonts measured for overflow, and a vector PDF at the exact page size. A design can hold several pages (the two sides of a flyer, a brochure, a deck): the agent builds them page by page, and the PDF holds them all. Both CVs below are examples you can open and make your own.
 
 <p align="center">
-  <img src="docs/cvs.jpg" width="80%" alt="Two A4 CVs made with Blum Studio: a two-column product designer CV and a data engineer CV with a timeline and key figures">
+  <img src="docs/cvs.webp" width="80%" alt="Two A4 CVs made with Blum Studio: an art director CV with a portrait on a coral header, and a backend engineer CV with a dark sidebar and key figures">
   <br>
   <sub>Two A4 CVs, exported as print-ready PDFs with selectable text.</sub>
 </p>
@@ -252,7 +268,14 @@ Settings writes the keys to a `.env` file next to your designs folder (the repo 
 > - Every MCP agent can design through Blum. The in-app Create page launches Claude Code, Antigravity or Codex, the CLIs it can limit to the Blum tools for one run. The others are asked from their own window.
 > - It runs on your machine and listens on `127.0.0.1` only. It is not built to be exposed on a network.
 
-**Photos.** The example designs and the photo catalogue use images hosted on [Unsplash](https://unsplash.com), so they need a connection the first time they load. Searching and importing [stock images](#stock-photos) needs one too. Everything else works offline.
+**Photos.** The photo catalogue and one example CV use images hosted on [Unsplash](https://unsplash.com), so they need a connection the first time they load. Searching and importing [stock images](#stock-photos) needs one too. Everything else works offline.
+
+## Roadmap
+
+- **Now, 0.0.1:** fixes, and the best design for the fewest tokens. Animation will ask more of an agent, so each design has to be cheap first.
+- **Next, 0.0.2:** 2D animation. Blum Studio becomes a 2D design MCP server for motion as well as pages: short videos for YouTube Shorts and Instagram, and real PowerPoint slides with transitions and effects.
+
+None of 0.0.2 is available yet.
 
 ## License and credits
 

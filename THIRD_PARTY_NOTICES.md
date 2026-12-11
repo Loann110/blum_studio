@@ -44,8 +44,9 @@ and pinned commits are in [assets/stickers/README.md](assets/stickers/README.md)
 ## Photos
 
 `assets/photos.json` lists photos hosted on [Unsplash](https://unsplash.com)
-under the [Unsplash License](https://unsplash.com/license). No photo file
-ships with the repository.
+under the [Unsplash License](https://unsplash.com/license); those files are
+not in the repository. The cut-outs in `examples/media/` are seven of these
+photos with their background removed, under the same licence.
 
 Images you or your agent import from a stock service are downloaded at your
 request (or, for Unsplash, shown from its own address), with your own key, and
