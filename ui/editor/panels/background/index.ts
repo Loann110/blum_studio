@@ -13,7 +13,7 @@ export function renderBackgroundPanel(
   hooks: BackgroundPanelHooks,
 ): void {
   renderFlat(root, st, hooks);
-  renderGradients(root, hooks);
+  renderGradients(root, st, hooks);
   renderPatterns(root, st, hooks);
   renderGrain(root, st, hooks);
   renderImage(root, hooks);

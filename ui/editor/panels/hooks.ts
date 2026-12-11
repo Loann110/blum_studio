@@ -1,6 +1,6 @@
 // Editor panel hooks: the shared contract and helpers every panel leaf uses.
 // Lives here so the leaves never import the panel entry back.
-import { getResources, type Op } from '../api.js';
+import type { Op } from '../api.js';
 import { findItem, type EditorState, type ReplaceTarget } from '../state.js';
 import { pageOf } from '../../engine/index.js';
 
@@ -80,43 +80,4 @@ export function loadNote(text: string): HTMLElement {
   note.style.fontSize = '12px';
   note.textContent = text;
   return note;
-}
-
-export interface PhotoEntry {
-  id: string;
-  url: string;
-  description: string;
-}
-
-/** Shared photo-library grid behind the images and background panels. */
-export async function drawPhotoGrid(
-  grid: HTMLElement,
-  query: string,
-  limit: number,
-  onPick: (photo: PhotoEntry) => void,
-): Promise<void> {
-  grid.innerHTML = '<p style="font-size:12px">Loading…</p>';
-  try {
-    const photos = (await getResources<PhotoEntry[]>('photos', query, limit));
-    grid.innerHTML = '';
-    if (photos.length === 0) {
-      grid.innerHTML = '<p style="font-size:12px">No photos found.</p>';
-      return;
-    }
-    for (const p of photos.slice(0, limit)) {
-      const fig = document.createElement('figure');
-      fig.className = 'photo';
-      fig.title = p.description || p.id;
-      const img = document.createElement('img');
-      img.src = p.url;
-      img.alt = p.description || p.id;
-      img.loading = 'lazy';
-      img.addEventListener('click', () => onPick(p));
-      fig.append(img);
-      grid.append(fig);
-    }
-  } catch (err) {
-    grid.innerHTML = '';
-    grid.append(loadNote(`Could not load: ${(err as Error).message}`));
-  }
 }

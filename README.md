@@ -37,7 +37,6 @@ npx blum-studio
   <a href="#why-not-an-image-generator">Why</a> ·
   <a href="#works-with-any-agent">Supported agents</a> ·
   <a href="#built-for-agents">MCP tools</a> ·
-  <a href="#roadmap">Roadmap</a> ·
   <a href="ARCHITECTURE.md">Architecture</a>
 </p>
 
@@ -69,11 +68,11 @@ It is free and open source, and it runs on the agent you already use: no second 
   <tr>
     <td width="25%" valign="top">
       <h3>An MCP server</h3>
-      20 tools for Claude, Codex, Antigravity, Cursor or any MCP client, from the terminal or the desktop app you already use.
+      22 tools for Claude, Codex, Antigravity, Cursor or any MCP client, from the terminal or the desktop app you already use.
     </td>
     <td width="25%" valign="top">
       <h3>An editor</h3>
-      Open any design and its layers, refine the agent's work, or make your own with snapping, photo masks, cut-outs, curved text, patterns and filters.
+      Open any design and its layers, refine the agent's work, or make your own with snapping, photo masks, cut-outs, curved text, patterns and filters. Ask an agent for the next change without leaving it.
     </td>
     <td width="25%" valign="top">
       <h3>A design check</h3>
@@ -86,7 +85,7 @@ It is free and open source, and it runs on the agent you already use: no second 
   </tr>
 </table>
 
-And the material to build with: 59 font families, 3,700 stickers and icons, 145 photos, 13 textures and twelve example designs.
+And the material to build with: 59 font families, 3,700 stickers and icons, 145 photos, 12 textures and twelve example designs.
 
 ## From your terminal
 
@@ -106,9 +105,9 @@ The agent picks a photo, lays out the page, looks at a preview, fixes what it se
 
 ## How it works
 
-1. **Describe it and add your files.** Ask your agent wherever you already use it: in the terminal with Claude Code or Codex, in Cursor, in Claude Desktop, or on Blum's own Create page. On Create, attach your photos or documents and choose the agent and its model; the agent can place images in the design and read documents for context.
-2. **Watch it get built.** The agent creates the design, places the photo, sets the type, then looks at a preview and fixes what it sees. The editor and the gallery follow every change live.
-3. **Take it from there.** Open the same design in the editor, change anything, upload more images if you like, and export a PNG or a print-ready PDF.
+1. **Describe it and add your files.** Ask your agent wherever you already use it: in the terminal with Claude Code or Codex, in Cursor, in Claude Desktop, or on Blum's own Create page. On Create, choose the agent (Claude Code, Antigravity or Codex), its model and how much effort it puts in, and attach your photos or documents: the agent places the images in the design and reads the documents for context (Codex reads text files, not PDFs).
+2. **Watch it get built.** The agent creates the design, places the photo, sets the type, then looks at a preview and fixes what it sees. The editor and the gallery follow every change live. Keep asking in the same conversation, on Create or in the editor's **Agent** panel, attach more files to any message, and switch to another model, effort or agent whenever you like: the next agent gets the conversation and goes on from the same design, for example when a free quota runs out.
+3. **Take it from there.** Open the same design in the editor, change anything, upload more images if you like, and export PNG or a print-ready PDF. When a design has several pages, you choose which ones to export. A Create conversation has both exports too.
 
 <table>
   <tr>
@@ -165,12 +164,14 @@ Blum Studio is a standard MCP server over stdio. It is not tied to one model or 
 |---|---|
 | Claude Code | One click in **Settings**, or `npm run connect` |
 | Claude Desktop | One click in **Settings**, or `npm run connect` |
-| Codex CLI | One click in **Settings** |
-| Antigravity CLI | One click in **Settings** |
-| Muse | One click in **Settings** |
-| Cursor, Windsurf, Gemini CLI, VS Code and other MCP clients | Add the server to the client's MCP config (below) |
+| Codex CLI | One click in **Settings**, or `npm run connect` |
+| Antigravity CLI | One click in **Settings**, or `npm run connect` |
+| Muse | One click in **Settings**, or `npm run connect` |
+| Freebuff, in the terminal or its desktop app | One click in **Settings**, or `npm run connect` |
+| Cursor | One click in **Settings**, or `npm run connect` |
+| Windsurf, Gemini CLI, VS Code and other MCP clients | Add the server to the client's MCP config (below) |
 
-For any other client, add the server to the client's MCP config:
+Restart the agent once it is connected. For any other client, add the server to the client's MCP config:
 
 ```json
 {
@@ -201,6 +202,7 @@ The MCP server gives an agent what a designer needs: a way to look at its work, 
 | `check_design`, `polish_score` | Find contrast, overflow and layout problems, on every page. |
 | `list_resources`, `import_image` | Fonts, stickers, photos and [stock images](#stock-photos); import an image and cut out its subject. |
 | `draw_svg` | **SVG workshop**: draw an icon or a custom shape as an editable vector, checked against a strict allowlist, and get a preview back in the same call. |
+| `draw_component`, `get_component` | **Component workshop**: draw what items cannot express (a chart, a perforated ticket, a woven pattern) from HTML, CSS and JavaScript, offline, and read its source back to change it. Its texts become text items you can edit, above the picture; only a logo keeps its lettering drawn. The rest is a picture: its colours do not follow the palettes. |
 | `export_png`, `export_pdf` | Export at the page's real size: one page as PNG, every page in one PDF. |
 
 Every argument is validated. A bad call gets back a message that says what to fix, never a crash.
@@ -221,7 +223,7 @@ From sources, for development:
 git clone https://github.com/Loann110/blum_studio && cd blum_studio
 npm run setup     # install and build (Chromium downloads on first launch or export)
 npm start         # open http://127.0.0.1:8092/
-npm run connect   # optional: register the MCP server in Claude Code and Claude Desktop
+npm run connect   # optional: register the MCP server in every agent found on this machine
 ```
 
 Then connect your agent from the **Settings** page, or see [Works with any agent](#works-with-any-agent).
@@ -230,15 +232,16 @@ To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md
 
 ## Stock photos
 
-Agents can search three image services, each with a free key. Paste a key in **Settings > Stock photos**. A service without a key is simply not searched.
+You and your agents can search four image services, each with a free key: you in the editor, under **Images** and **Canvas**, agents with their tools. Paste a key in **Settings > Stock photos**. A service without a key is simply not searched.
 
 | Service | Where the key comes from | Images |
 |---|---|---|
 | [Blum Assets](https://assets.blummaker.com) | [assets.blummaker.com/account](https://assets.blummaker.com/account): sign in with Google and make one | Photos, textures, icons and artwork under open licences. Some ask for a credit line. |
 | Pexels | [pexels.com/api](https://www.pexels.com/api/) | Photos, no attribution needed |
 | Pixabay | [pixabay.com/api/docs](https://pixabay.com/api/docs/) | Photos, no attribution needed |
+| Unsplash | [unsplash.com/oauth/applications](https://unsplash.com/oauth/applications): make an application and copy its Access Key | Photos, credited to the photographer. 50 requests an hour with a new key. |
 
-`list_resources('photos', 'coffee')` returns the matches of every service that has a key, Blum Assets first, as `blum:<id>`, `pexels:<id>` and `pixabay:<id>`. `import_image` stores the one the agent picks in the design's media, with its credit next to the file. When the licence asks for a credit line, `import_image` returns it so the agent can print it on the design.
+`list_resources('photos', 'coffee')` returns the matches of every service that has a key, Blum Assets first, as `blum:<id>`, `pexels:<id>`, `pixabay:<id>` and `unsplash:<id>`. `import_image` (or a click in the editor) stores the one you pick in the design's media, with its credit next to the file. When the licence asks for a credit line, `import_image` returns it so the agent can print it on the design, and the editor shows it to you. Unsplash asks apps to show its photos from its own address: they are not copied, so a design that uses one needs a connection, and their background cannot be removed.
 
 Settings writes the keys to a `.env` file next to your designs folder (the repo root for a clone, `~/BlumStudio/.env` for an install). You can also copy `.env.example` and fill it in. That file is never committed, and a key never leaves the server. To use your own instance of Blum Assets, add its address to the same file: `BLUM_ASSETS_URL=http://localhost:5173`.
 
@@ -246,29 +249,10 @@ Settings writes the keys to a `.env` file next to your designs folder (the repo 
 
 > [!IMPORTANT]
 > Blum Studio is young. The editor, the MCP server and the exports are tested, but expect rough edges.
-> - Every MCP agent can design through Blum. The in-app Create page launches Claude Code or Antigravity, the two CLIs it can limit to the Blum tools for one run.
+> - Every MCP agent can design through Blum. The in-app Create page launches Claude Code, Antigravity or Codex, the CLIs it can limit to the Blum tools for one run. The others are asked from their own window.
 > - It runs on your machine and listens on `127.0.0.1` only. It is not built to be exposed on a network.
 
 **Photos.** The example designs and the photo catalogue use images hosted on [Unsplash](https://unsplash.com), so they need a connection the first time they load. Searching and importing [stock images](#stock-photos) needs one too. Everything else works offline.
-
-## Roadmap
-
-**v0.0.1: first public release**
-- The visual editor, the MCP server (20 tools), PNG and print-ready PDF export, and twelve example designs.
-- **Stock photos for agents:** Blum Assets, Pexels and Pixabay, each with a free key set in Settings.
-- **SVG workshop:** a `draw_svg` tool that lets an agent draw exactly what is missing (an icon, a custom shape, a simple logo) and see the result in the same call. SVG is checked against a strict allowlist, and fills use plain hex or rgba colours.
-- Published on npm: `npx blum-studio` starts the studio, `npx blum-studio mcp` runs the MCP server. Designs live in `~/BlumStudio/designs/`, and Chromium downloads on first launch or export.
-
-**v0.0.2: Community**
-- A community repository where people share SVGs, designs and templates. Every contribution is a pull request checked automatically: safe SVG, a design that loads and passes `check_design`, a declared licence.
-- A gallery website generated from that repository, to browse and search.
-- In Blum Studio: a **Community** tab to import in one click, a **Share** button that packages a design, and `community_search` / `community_import` tools so agents can reuse what others made.
-- Shared content is CC0 or CC BY. Photos must be your own or CC0, fonts come from the Blum catalogue, and the Share button flags personal details before anything leaves your machine.
-
-**Later**
-- A hosted community platform with accounts, uploads from the app, collections and moderation, if the shared library takes off.
-
-Ideas and feedback are welcome in the issues.
 
 ## License and credits
 

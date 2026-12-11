@@ -66,7 +66,7 @@ export function onMove(evt: PointerEvent): void {
   if (session.kind === 'move') dragMove(st, session, dx, dy, evt);
   else if (session.kind === 'line' && session.lineStart && session.lineEnd) dragLine(st, session, point);
   else if (session.kind === 'resize' && session.handle) dragResize(st, session, session.handle, dx, dy, evt);
-  else if (session.kind === 'rotate') dragRotate(st, session, point);
+  else if (session.kind === 'rotate') dragRotate(st, session, point, evt);
   // Guides are an overlay choice: off means a clean canvas, snapping still on.
   if (!st.view.guides) setGuides([]);
   drawStage();

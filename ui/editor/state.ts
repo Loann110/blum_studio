@@ -21,7 +21,8 @@ export type PanelId =
   | 'images'
   | 'background'
   | 'layers'
-  | 'review';
+  | 'review'
+  | 'agent';
 
 export interface ViewFlags {
   grid: boolean;
@@ -46,6 +47,8 @@ export interface ReplaceTarget {
 
 export interface EditorState {
   id: string;
+  /** The newest Create session that holds this design, if any: the Agent panel continues it. */
+  session: string | null;
   /** The whole design, as the server holds it. */
   doc: Design;
   /** The page shown, from 1. */
@@ -66,6 +69,7 @@ export interface EditorState {
 export function blankState(): EditorState {
   return {
     id: '',
+    session: null,
     doc: { version: 1, name: '', format: 'story', items: [] },
     page: 1,
     design: { version: 1, name: '', format: 'story', items: [] },

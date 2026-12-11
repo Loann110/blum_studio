@@ -2,6 +2,7 @@
 import { boxEl, hooks, refreshRect, scale, scrollEl } from './stage.js';
 import { queueRulers } from './rulers.js';
 import { ZOOM_MAX, ZOOM_MIN } from '../chrome/zoom.js';
+import { session } from '../gestures/session.js';
 
 /** The scroller moved: refresh the cached stage position and the rulers. */
 export function onScroll(): void {
@@ -29,6 +30,11 @@ export function wireViewport(root: HTMLElement): void {
 
 /** Ctrl+wheel zooms around the pointer; plain wheels keep scrolling. */
 export function onWheel(evt: WheelEvent): void {
+  // A press in progress: the page stays put, or the scroll would count as a drag and move or resize the item.
+  if (session) {
+    evt.preventDefault();
+    return;
+  }
   if ((!evt.ctrlKey && !evt.metaKey) || !hooks || !boxEl || !scrollEl) return;
   evt.preventDefault();
   zoomAt(evt.clientX, evt.clientY, Math.pow(1.0015, -evt.deltaY));

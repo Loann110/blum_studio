@@ -39,6 +39,7 @@ async function openDesign(id: string): Promise<void> {
   showDoc(got.design);
   state.updated = got.updated;
   const sessionLink = document.getElementById('session-link') as HTMLAnchorElement;
+  state.session = got.session;
   sessionLink.hidden = !got.session;
   if (got.session) sessionLink.href = `/create/${got.session}`;
   state.selection = [];

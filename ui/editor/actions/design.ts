@@ -3,10 +3,11 @@ import { state } from '../live.js';
 import { adopt, commit, enqueue, selectionBeforeCommit, showDoc, showPage } from '../commits.js';
 import { getPage, pageCount } from '../../engine/index.js';
 import { renderAll, setDirty, setSelection } from '../render-loop.js';
-import { deleteDesign, duplicateDesign as copyOnServer, exportPdfUrl, exportUrl, renameDesign, syncBaseline, undo, redo, type Op } from '../api.js';
+import { deleteDesign, duplicateDesign as copyOnServer, renameDesign, syncBaseline, undo, redo, type Op } from '../api.js';
 import { findItem, toast, topItems, type Design } from '../state.js';
 import { hideBanner } from '../overlays/banner.js';
 import { confirmDialog } from '../overlays/dialogs.js';
+import { downloadDesign } from './download.js';
 
 export async function save(name?: string): Promise<void> {
   try {
@@ -122,23 +123,11 @@ export function deleteDesignFlow(): void {
   });
 }
 
+/** A design of several pages asks which ones: the PNG starts on the page shown, the PDF on all of them. */
 export function exportPng(): void {
-  const link = document.createElement('a');
-  // The page shown: a design of several pages exports them one PNG at a time.
-  link.href = exportUrl(state.id, state.page);
-  link.download = pageCount(state.doc as unknown as Record<string, unknown>) > 1 ? `${state.id}-p${state.page}.png` : `${state.id}.png`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  toast('Exporting PNG…');
+  void downloadDesign('png', state.id, pageCount(state.doc as unknown as Record<string, unknown>), [state.page], toast);
 }
 
 export function exportPdf(): void {
-  const link = document.createElement('a');
-  link.href = exportPdfUrl(state.id);
-  link.download = `${state.id}.pdf`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  toast('Exporting PDF…');
+  void downloadDesign('pdf', state.id, pageCount(state.doc as unknown as Record<string, unknown>), null, toast);
 }

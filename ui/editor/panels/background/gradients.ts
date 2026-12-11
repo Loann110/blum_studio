@@ -1,5 +1,6 @@
 // Editor background gradients.
-import { commitBg, type BackgroundPanelHooks } from './hooks.js';
+import { commitBg, current, type BackgroundPanelHooks } from './hooks.js';
+import type { EditorState } from '../../state.js';
 
 const GRADIENTS: { name: string; angle: number; stops: { at: number; color: string }[] }[] = [
   { name: 'Sunset', angle: 135, stops: [{ at: 0, color: '#ff6b35' }, { at: 1, color: '#f7c948' }] },
@@ -10,21 +11,27 @@ const GRADIENTS: { name: string; angle: number; stops: { at: number; color: stri
   { name: 'Night', angle: 135, stops: [{ at: 0, color: '#312e81' }, { at: 1, color: '#020617' }] },
 ];
 
-export function renderGradients(root: HTMLElement, hooks: BackgroundPanelHooks): void {
+export function renderGradients(root: HTMLElement, st: EditorState, hooks: BackgroundPanelHooks): void {
   const grad = document.createElement('div');
   grad.innerHTML = '<h3>Gradients</h3>';
+  const grid = document.createElement('div');
+  grid.className = 'gradient-grid';
+  const colours = (stops: { color: string }[] = []): string => stops.map((s) => s.color.toLowerCase()).join();
   for (const p of GRADIENTS) {
-    const card = document.createElement('div');
-    card.className = 'swatch-card';
+    const card = document.createElement('button');
+    const on = current(st).kind === 'gradient' && colours(current(st).stops) === colours(p.stops);
+    card.className = on ? 'swatch-card on' : 'swatch-card';
+    card.setAttribute('aria-pressed', String(on));
+    card.setAttribute('aria-label', `Background gradient ${p.name}`);
     card.title = p.name;
     const stops = p.stops.map((s) => `${s.color} ${s.at * 100}%`).join(', ');
     card.innerHTML =
-      `<div class="swatches"><span style="flex:1;background:linear-gradient(135deg, ${stops})"></span></div>` +
-      `<div class="pname">${p.name}</div>`;
+      `<span class="swatch" style="background:linear-gradient(135deg, ${stops})"></span><span class="pname">${p.name}</span>`;
     card.addEventListener('click', () => {
       commitBg(hooks, { kind: 'gradient', angle: p.angle, stops: p.stops });
     });
-    grad.append(card);
+    grid.append(card);
   }
+  grad.append(grid);
   root.append(grad);
 }

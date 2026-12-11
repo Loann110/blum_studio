@@ -176,8 +176,10 @@ export async function withFittedText(ops: Op[], design: Design): Promise<Op[]> {
           out.push(op);
           continue;
         }
-        // Keep the top edge where it is: text grows downwards, as when typing.
-        const top = (current.y ?? 0) - oldH / 2;
+        // Keep the first line where it is: text grows downwards, as when typing. The text is centred in its
+        // box, so its top comes from its own height: an agent's box is often taller than its text.
+        const was = (await measureHeight(current, design.format)) ?? oldH;
+        const top = (current.y ?? 0) - was / 2;
         const y = 'y' in patch ? (patch.y as number) : (current.angle ?? 0) === 0 ? top + h / 2 : (current.y ?? 0);
         out.push({ ...o, patch: { ...patch, height: h, y } } as unknown as Op);
         continue;

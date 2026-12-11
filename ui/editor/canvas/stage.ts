@@ -77,6 +77,12 @@ function layout(): void {
   laidOutFormat = `${hooks.state.design.format ?? 'story'}|${hooks.state.design.width ?? ''}|${hooks.state.design.height ?? ''}`;
   const size = canvasSize(hooks.state);
   const rect = zone.getBoundingClientRect();
+  // The design point in the middle of the view, as a share of the page: it stays there through the new size.
+  const before = boxEl.getBoundingClientRect();
+  const midX = rect.left + rect.width / 2;
+  const midY = rect.top + rect.height / 2;
+  const atX = before.width ? (midX - before.left) / before.width : 0.5;
+  const atY = before.height ? (midY - before.top) / before.height : 0.5;
   const fit = Math.min(
     (rect.width - 56) / size.w,
     (rect.height - 56) / size.h,
@@ -86,7 +92,15 @@ function layout(): void {
   boxEl.style.width = `${Math.round(size.w * shown)}px`;
   boxEl.style.height = `${Math.round(size.h * shown)}px`;
   stageEl.style.width = `${Math.round(size.w * shown)}px`;
+  // Zoomed in, half a view of room on each side: any corner of the page can be scrolled to the middle.
+  const zoomed = hooks.state.view.zoom > 1;
+  boxEl.style.margin = zoomed ? `${Math.round(rect.height / 2)}px ${Math.round(rect.width / 2)}px` : '';
   stageEl.style.fontSize = '16px';
+  if (zoomed) {
+    const after = boxEl.getBoundingClientRect();
+    zone.scrollLeft += after.left + atX * after.width - midX;
+    zone.scrollTop += after.top + atY * after.height - midY;
+  }
   drawStage();
   // Through the hooks, so this module never imports the overlay or rulers back.
   hooks.drawOverlay();

@@ -5,6 +5,7 @@ import type { DesignBackground } from '../../../render/render.js';
 import { type EditorState } from '../../state.js';
 
 export interface BackgroundPanelHooks {
+  state: EditorState;
   commit(ops: Op[], coalesce?: string): Promise<boolean>;
   /** Redraws the page only (live colour previews). */
   redraw(): void;
@@ -19,8 +20,13 @@ export function current(st: EditorState): DesignBackground {
   return bg && typeof bg === 'object' ? bg : { kind: 'color', color: '#ffffff' };
 }
 
+/** A new colour, gradient, pattern or photo keeps the page's paper grain. */
+export function keepGrain(st: EditorState, bg: DesignBackground): DesignBackground {
+  return { ...bg, grain: bg.grain ?? current(st).grain ?? 0 };
+}
+
 export function commitBg(hooks: BackgroundPanelHooks, bg: DesignBackground): void {
-  void hooks.commit([{ op: 'set_background', background: bg }]);
+  void hooks.commit([{ op: 'set_background', background: keepGrain(hooks.state, bg) }]);
 }
 
 export function toHex(ref: string): string {
@@ -32,6 +38,6 @@ export function toHex(ref: string): string {
 }
 
 export function previewBg(st: EditorState, hooks: BackgroundPanelHooks, bg: DesignBackground): void {
-  st.design.background = bg;
+  st.design.background = keepGrain(st, bg);
   hooks.redraw();
 }

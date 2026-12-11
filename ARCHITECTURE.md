@@ -119,7 +119,7 @@ every tool edits and draws.
 | `live.ts` | The open design's state and the chrome elements, set once at boot. |
 | `state.ts`, `api.ts` | Editor state types; HTTP calls and the ordered save queue. |
 | `commits.ts`, `render-loop.ts` | Applying edits locally then on the server; repainting. |
-| `actions/` | Commands on the design, its pages, the selection and text style. |
+| `actions/` | Commands on the design, its pages, the selection and text style. `download.ts` is the PNG and PDF export with its choice of pages, shared with the Create session page. |
 | `keyboard.ts`, `icons.ts` | Shortcuts; Lucide icons. |
 | `chrome/` | Top bar, side rail, zoom, pager, sliders. |
 | `canvas/` | Stage, viewport, rulers, selection overlay, workspace hit-testing. |
@@ -127,8 +127,8 @@ every tool edits and draws.
 | `geometry/` | Boxes, snapping, angles, line handles. |
 | `text/` | Measuring text and fitting it to its box. |
 | `toolbar/` | The contextual toolbar, one file per section. |
-| `panels/` | Side panels: text, shapes, stickers, images, layers, review, background. |
-| `overlays/` | Menus, context menu, dialogs (`dialogs.ts`: house confirm and prompt), banner, inline text editing, start screen. |
+| `panels/` | Side panels: text, shapes, stickers, images, background (the Canvas tab), layers, review, and agent (the design's Create conversation, continued from the editor). `photo-grid.ts` is the photo library and stock search, shared by images and background. |
+| `overlays/` | Menus, context menu, dialogs (`dialogs.ts`: house confirm, prompt and pages to export), banner, inline text editing, start screen. |
 | `styles/` | Editor CSS, one file per area. |
 
 `toolbar/`, `panels/` and `overlays/` each have a `hooks.ts`. It holds the
@@ -140,7 +140,7 @@ editor back.
 | Page | URL | Script |
 |---|---|---|
 | `create.html` | `/` | `create.ts`: prompt, formats, attached photos and documents (PDF, text), agent picker |
-| `session.html` | `/create/<id>` | `session/`: the agent run, its live transcript and design previews |
+| `session.html` | `/create/<id>` | `session/`: the agent run, its live transcript, design previews and downloads. `chat.ts` is the conversation itself (stream, send, stop, agent, model, effort) and `attach.ts` its attached files, both shared with the editor's Agent panel |
 | `designs.html` | `/designs` | `designs/`: `gallery.ts`, with `list.ts`, `cards.ts`, `thumbnails.ts`, `delete.ts`, `create-design.ts` |
 | `resources.html` | `/resources` | `resources.ts` |
 | `settings.html` | `/settings` | `settings.ts`: detect and connect AI agents |
@@ -148,7 +148,8 @@ editor back.
 
 `designs/recents.ts` fills the sidebar's recent sessions on every page. `theme.css`
 holds the colour and shape tokens shared with the editor. `styles/` has one
-file per page, plus `shell.css` for the sidebar and buttons.
+file per page, plus `shell.css` for the sidebar and buttons and `attach.css` for
+attached files.
 
 ## `ui/cutout/`
 

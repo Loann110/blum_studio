@@ -102,6 +102,9 @@ export function appendEvent(box: HTMLElement, event: TranscriptEvent): void {
     dot.className = 'dot';
     dot.setAttribute('aria-hidden', 'true');
     line.append(dot, document.createTextNode(toolLabel(event.tool ?? '')));
+  } else if (event.kind === 'agent') {
+    line.className = 'line usage';
+    line.textContent = event.text ?? '';
   } else if (event.kind === 'error') {
     line.className = 'line error';
     line.textContent = event.text ?? 'Something went wrong.';

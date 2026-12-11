@@ -14,6 +14,7 @@ export const PANELS: { id: PanelId; label: string; icon: string }[] = [
   { id: 'background', label: 'Canvas', icon: 'pipette' },
   { id: 'layers', label: 'Layers', icon: 'layers' },
   { id: 'review', label: 'Review', icon: 'shield' },
+  { id: 'agent', label: 'Agent', icon: 'message-square' },
 ];
 
 /** Hides the side panel to give the canvas more room; any rail button opens it again. */

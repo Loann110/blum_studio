@@ -3,7 +3,7 @@ import { unionBox } from '../geometry/angles.js';
 import { rotateAbout, pointerAngle, normalizeAngle, snapAngle } from '../geometry/angles.js';
 import { topItems, type DesignItem, type EditorState } from '../state.js';
 import type { HandleName } from '../geometry/lines.js';
-import type { Origin, Session } from './session.js';
+import { snapOff, type Origin, type Session } from './session.js';
 
 export interface Sized {
   w: number;
@@ -98,12 +98,11 @@ export function resizeMulti(
 }
 
 /** Turns every member about the shared centre, adding the same delta. */
-export function rotateMulti(st: EditorState, session: Session, point: { x: number; y: number }): void {
+export function rotateMulti(st: EditorState, session: Session, point: { x: number; y: number }, evt: PointerEvent): void {
   const cx = session.mcx ?? 0;
   const cy = session.mcy ?? 0;
-  const delta = normalizeAngle(snapAngle(normalizeAngle(
-    pointerAngle(cx, cy, point.x, point.y) - (session.mStartPointer ?? 0),
-  )));
+  const turned = normalizeAngle(pointerAngle(cx, cy, point.x, point.y) - (session.mStartPointer ?? 0));
+  const delta = snapOff(evt) ? turned : normalizeAngle(snapAngle(turned));
   for (const [id, o] of session.origins) {
     const it = topItems(st.design).find((t) => t.id === id);
     if (!it) continue;

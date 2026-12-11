@@ -145,6 +145,8 @@ function patternStepper(
 export function renderPatterns(root: HTMLElement, st: EditorState, hooks: BackgroundPanelHooks): void {
   const box = document.createElement('div');
   box.innerHTML = '<h3>Patterns</h3>';
+  const active = current(st).kind === 'pattern';
+  const settings = document.createElement('div');
 
   const colorLabel = document.createElement('p');
   colorLabel.style.cssText = 'font-size:12px;margin:4px 0';
@@ -215,11 +217,11 @@ export function renderPatterns(root: HTMLElement, st: EditorState, hooks: Backgr
     commitBg(hooks, buildPattern());
   }
 
-  // Settings under the colours: type to preview live, Tab or the arrows
+  // Settings under the tiles: type to preview live, Tab or the arrows
   // commit once, like the toolbar steppers.
-  sizeInput = patternStepper(box, 'Pattern size', Math.round(opts.scale * 100), 25, 25, 400, previewAll, commitAll);
-  angleInput = patternStepper(box, 'Pattern angle', Math.round(opts.angle), 15, 0, 360, previewAll, commitAll);
-  thickInput = patternStepper(box, 'Pattern thickness', Math.round(opts.weight * 100), 25, 25, 400, previewAll, commitAll);
+  sizeInput = patternStepper(settings, 'Pattern size', Math.round(opts.scale * 100), 25, 25, 400, previewAll, commitAll);
+  angleInput = patternStepper(settings, 'Pattern angle', Math.round(opts.angle), 15, 0, 360, previewAll, commitAll);
+  thickInput = patternStepper(settings, 'Pattern thickness', Math.round(opts.weight * 100), 25, 25, 400, previewAll, commitAll);
 
   for (const [pick, field] of [[colorPick, colorHex], [washPick, washHex]] as const) {
     pick.addEventListener('input', () => {
@@ -236,6 +238,9 @@ export function renderPatterns(root: HTMLElement, st: EditorState, hooks: Backgr
     const btn = document.createElement('button');
     btn.title = p.label;
     btn.setAttribute('aria-label', `Background pattern ${p.label}`);
+    const on = active && current(st).pattern === p.name;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
     btn.innerHTML = p.tile;
     btn.style.color = String(patternBg(st).patternColor ?? PATTERN_DEFAULT_COLOUR);
     btn.addEventListener('click', () => {
@@ -244,7 +249,11 @@ export function renderPatterns(root: HTMLElement, st: EditorState, hooks: Backgr
     grid.append(btn);
   }
 
-  box.append(colorLabel, colorRow, washLabel, washRow, grid);
+  settings.className = 'pattern-settings';
+  settings.prepend(colorLabel, colorRow, washLabel, washRow);
+  box.append(grid);
+  // They change the pattern of the page: without one there is nothing to set.
+  if (active) box.append(settings);
   colorRow.append(colorPick, colorHex);
   washRow.append(washPick, washHex);
   root.append(box);

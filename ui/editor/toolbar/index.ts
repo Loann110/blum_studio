@@ -12,6 +12,7 @@ import { resolveColor } from '../../render/render.js';
 import { TEXTURE_COLOURS } from '../../engine/lint/texture-colours.js';
 import { selectedToplevel, type EditorState } from '../state.js';
 import { hooks } from './hooks.js';
+import { keepGrain } from '../panels/background/hooks.js';
 
 let barTail: Promise<void> = Promise.resolve();
 let liveSelection = '';
@@ -113,12 +114,12 @@ async function buildToolbar(
     const bg = st.design.background;
     const current = pageSwatch(bg);
     colorSwatch(root, st, current, 'Page background colour', 'page-bg', (color) => {
-      void hooks?.commit([{ op: 'set_background', background: { kind: 'color', color } }]);
+      void hooks?.commit([{ op: 'set_background', background: keepGrain(st, { kind: 'color', color }) }]);
     }, (color) => {
       // Preview on a flat page only: dragging the picker must never wash an
       // image or gradient away before a colour is actually chosen.
       const live = st.design.background;
-      if (live && live.kind === 'color') st.design.background = { kind: 'color', color };
+      if (live && live.kind === 'color') st.design.background = keepGrain(st, { kind: 'color', color });
     });
     refreshIcons();
     return;

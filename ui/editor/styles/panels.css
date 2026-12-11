@@ -82,6 +82,10 @@
   gap: 8px;
 }
 
+input[type='search'] + .thumb-grid {
+  margin-top: 8px;
+}
+
 .thumb-grid figure {
   margin: 0;
   position: relative;
@@ -120,6 +124,31 @@
   max-width: none;
   max-height: none;
   object-fit: cover;
+}
+
+.thumb-grid .photo-credit {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px 6px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 10px;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thumb-grid .grid-note,
+.thumb-grid .grid-head {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12px;
+}
+
+.thumb-grid .grid-head {
+  margin-top: 6px;
+  font-weight: 600;
 }
 
 .thumb-grid .fav {
@@ -233,29 +262,7 @@
   height: 20px;
 }
 
-.swatch-card {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-  margin-bottom: 8px;
-  cursor: pointer;
-  background: var(--bg);
-}
-
-.swatch-card:hover {
-  border-color: var(--muted);
-}
-
-.swatch-card .swatches {
-  display: flex;
-  height: 34px;
-}
-
-.swatch-card .swatches span {
-  flex: 1;
-}
-
-.swatch-card .pname {
-  font-size: 12px;
-  padding: 5px 8px;
+.shape-grid button.on {
+  border-color: var(--select);
+  box-shadow: 0 0 0 1px var(--select);
 }
