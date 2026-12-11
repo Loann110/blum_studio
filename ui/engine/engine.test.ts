@@ -362,6 +362,13 @@ describe('lint: zones are about text', () => {
     assert.ok(checks(design([t])).includes('unsafe_zone'));
   });
 
+  it('a zone warning says which edge and by how much', () => {
+    // Story: bottom line at 1920 - 280 = 1640; this box ends at 1700.
+    const t: Json = { id: 't', name: 't', type: 'text', x: 540, y: 1660, width: 600, height: 80, props: { text: 'Hi', size: 48, color: '#111111' } };
+    const found = (lintDesign(design([t])).findings as Array<{ check: string; message: string }>).find((f) => f.check === 'unsafe_zone');
+    assert.match(found?.message ?? '', /bottom 60 px below y 1640: move up/);
+  });
+
   it('a hidden group is not checked, and hiding everything leaves an empty design', () => {
     const tiny = (id: string): Json => ({ id, name: id, type: 'text', x: 0, y: 0, width: 300, height: 40, props: { text: '', size: 10, color: '#111111' } });
     const hidden: Json = { id: 'g', name: 'g', type: 'group', x: 540, y: 960, width: 300, height: 100, visible: false, items: [tiny('a'), tiny('b')] };

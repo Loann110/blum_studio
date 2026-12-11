@@ -10,13 +10,22 @@ import { createDesign, listDesigns } from "../store.js";
 import { consoleDir, newSession, sessionsDir } from "../sessions.js";
 import { createDesignTool } from "../mcp/tools/designs.js";
 import { liveServer, useTempDesigns, tinyPng, multipart, type Client, type Res } from "./helpers.js";
+import { handover } from "../agents/console.js";
 import { setRunner } from "../agents/run.js";
 
 useTempDesigns("console");
 delete process.env.BLUM_CONSOLE_FAKE;
 
+// What the account may run, as the two CLIs print it.
+const LISTS: Record<string, string> = {
+  "agy models": "Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\nclaude-x\tClaude Opus 5.5 (Thinking)\n",
+  "codex debug models": JSON.stringify({ models: [{ slug: "gpt-6-luna" }, { slug: "gpt-5.6-luna" }] }),
+};
+
 setRunner(async (program, args) => {
-  const found = (program === "claude" || program === "agy") && args[0] === "--version";
+  const list = LISTS[[program, ...args].join(" ")];
+  if (list) return { status: 0, stdout: list, stderr: "", missing: false, timeout: false };
+  const found = (program === "claude" || program === "agy" || program === "codex") && args[0] === "--version";
   return {
     status: found ? 0 : 127,
     stdout: found ? "1.0.0" : "",
@@ -35,12 +44,13 @@ const DANGEROUS = `draw & | > "quote" ^caret^ %PATH%`;
 interface Seen {
   program: string;
   args: string[];
+  stdin?: string;
 }
 
 // A scripted run: emits lines, then ends. Never ends when holdOpen is set.
 function scripted(lines: string[], seen: Seen[], holdOpen = false): (program: string, args: string[], opts: SpawnOpts) => ActiveSpawn {
   return (program, args, opts) => {
-    seen.push({ program, args });
+    seen.push({ program, args, stdin: opts.stdin });
     let stopped = false;
     const done = new Promise<{ status: number | null; missing: boolean; timedOut: boolean; killed: boolean }>((resolve) => {
       let i = 0;
@@ -157,7 +167,7 @@ test("a follow-up message resumes the same agent session", async () => {
     const args = seen[0]?.args ?? [];
     assert.deepEqual(args.slice(-2), ["--resume", "agent-1"]);
     assert.equal(args[args.indexOf("-p") + 1], "make it blue");
-    // No model in the request: the default one, at a fixed effort.
+    // No model in the request: the default one, at the default effort.
     assert.equal(args[args.indexOf("--model") + 1], "opus");
     assert.equal(args[args.indexOf("--effort") + 1], "medium");
   } finally {
@@ -180,7 +190,7 @@ test("an Antigravity session runs agy with its own models, MCP file and conversa
       body: JSON.stringify({ prompt: "poster", agent: "antigravity", model: "opus" }),
     });
     assert.equal(refused.status, 400);
-    assert.match(refused.text, /unknown model \(use gemini-4-hydrogen-medium/);
+    assert.match(refused.text, /unknown model \(use gemini-4-hydrogen, claude-x\)/);
     const made = await client.raw("/api/console/sessions", {
       method: "POST",
       headers: headers(client),
@@ -188,7 +198,8 @@ test("an Antigravity session runs agy with its own models, MCP file and conversa
     });
     const id = (made.json() as { id: string }).id;
     const first = await waitIdle(client, id) as { model: string; agentSessionId: string; transcript: Array<{ kind: string; tool?: string }> };
-    assert.equal(first.model, "gemini-4-hydrogen-medium");
+    assert.equal(first.model, "gemini-4-hydrogen");
+    assert.equal(seen[0]?.args[seen[0].args.indexOf("--model") + 1], "gemini-4-hydrogen-medium");
     assert.equal(first.agentSessionId, "conv-1");
     assert.deepEqual(first.transcript.map((e) => e.kind), ["text", "tool", "done"]);
     assert.equal(first.transcript[1]?.tool, "create_design");
@@ -211,15 +222,83 @@ test("an Antigravity session runs agy with its own models, MCP file and conversa
   }
 });
 
+test("a Codex session gets its prompt on stdin, resumes its thread and refuses documents", async () => {
+  const seen: Seen[] = [];
+  const stdin: Array<string | undefined> = [];
+  const run = scripted([
+    `{"type":"thread.started","thread_id":"thread-1"}`,
+    `{"type":"item.started","item":{"type":"mcp_tool_call","server":"blum-create","tool":"create_design"}}`,
+    `{"type":"item.completed","item":{"type":"agent_message","text":"Ready."}}`,
+    `{"type":"turn.completed","usage":{"input_tokens":900,"cached_input_tokens":400,"output_tokens":100}}`,
+  ], seen);
+  setSpawner((program, args, opts) => {
+    stdin.push(opts.stdin);
+    return run(program, args, opts);
+  });
+  const client = await liveServer();
+  try {
+    const document = path.join(consoleDir(), "notes.pdf");
+    fs.mkdirSync(consoleDir(), { recursive: true });
+    fs.writeFileSync(document, "brand notes");
+    const refused = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: "poster", agent: "codex", attachments: [document] }),
+    });
+    assert.equal(refused.status, 400);
+    assert.match(refused.text, /Codex cannot read a PDF/);
+    const made = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: DANGEROUS, agent: "codex" }),
+    });
+    const id = (made.json() as { id: string }).id;
+    const first = await waitIdle(client, id) as { model: string; agentSessionId: string; transcript: Array<{ kind: string; text?: string; usage?: unknown }> };
+    assert.equal(first.model, "gpt-6-luna");
+    assert.equal(first.agentSessionId, "thread-1");
+    assert.deepEqual(first.transcript.map((e) => e.kind), ["text", "tool", "text", "done"]);
+    assert.deepEqual(first.transcript[3]?.usage, { tokens: 1000, cached: 400 });
+    await client.raw(`/api/console/sessions/${id}/message`, {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ text: "bigger title", model: "gpt-5.6-luna" }),
+    });
+    await waitIdle(client, id);
+    assert.deepEqual(seen.map((s) => s.program), ["codex", "codex"]);
+    // The prompt never rides in the arguments: cmd.exe reads them when Codex is an npm shim.
+    assert.ok(stdin[0]?.endsWith(DANGEROUS) && !seen[0]?.args.some((a) => a.includes("quote")));
+    assert.equal(stdin[1], "bigger title");
+    assert.deepEqual(seen[1]?.args.slice(0, 2), ["exec", "resume"]);
+    assert.deepEqual(seen[1]?.args.slice(-2), ["thread-1", "-"]);
+    assert.ok(seen[1]?.args.includes("model=gpt-5.6-luna"));
+    assert.ok(seen[0]?.args.includes(`mcp_servers.blum-create.env.BLUM_SESSION='${id}'`));
+  } finally {
+    await client.close();
+  }
+});
+
 test("the model picked on Create runs the session and its follow-ups", async () => {
   const seen: Seen[] = [];
   setSpawner(scripted(LINES, seen));
   const client = await liveServer();
   try {
-    const agents = (await client.get("/api/console/agents")).json() as Array<{ id: string; models: Array<{ id: string; name: string }> }>;
-    assert.deepEqual(agents.map((a) => a.id), ["claude-code", "antigravity"]);
+    const agents = (await client.get("/api/console/agents")).json() as Array<{ id: string; models: Array<{ id: string; name: string; efforts: Array<{ id: string }>; locked?: string }> }>;
+    assert.deepEqual(agents.map((a) => a.id), ["claude-code", "antigravity", "codex"]);
     assert.deepEqual(agents[0]?.models.map((m) => m.id), ["opus", "sonnet", "haiku", "fable"]);
-    assert.deepEqual(agents[1]?.models[0], { id: "gemini-4-hydrogen-medium", name: "Gemini 4 Hydrogen (Medium)" });
+    // Antigravity lists one line per model and effort: one model here, with its efforts, the default first.
+    const agy = agents[1]?.models ?? [];
+    assert.deepEqual(agy.filter((m) => !m.locked).map((m) => [m.id, m.name, m.efforts.map((e) => e.id)]), [
+      ["gemini-4-hydrogen", "Gemini 4 Hydrogen", ["medium", "low", "high"]], ["claude-x", "Claude Opus 5.5 (Thinking)", []],
+    ]);
+    // What the account lacks is shown locked, with the plan that has it, and refused.
+    assert.equal(agy.find((m) => m.name === "Gemini 4 Neon")?.locked, "paid plan");
+    assert.ok(!agy.some((m) => m.name === "Claude Opus 5.5"));
+    assert.deepEqual(agents[2]?.models.filter((m) => m.locked).map((m) => m.id), ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"]);
+    for (const [agent, model] of [["antigravity", "Gemini 4 Neon"], ["codex", "gpt-6.2-sol"]]) {
+      const locked = await client.raw("/api/console/sessions", { method: "POST", headers: headers(client), body: JSON.stringify({ prompt: "poster", agent, model }) });
+      assert.equal(locked.status, 400);
+      assert.match(locked.text, /cannot run here/);
+    }
     for (const model of ["gpt", "--resume", 5]) {
       const refused = await client.raw("/api/console/sessions", {
         method: "POST",
@@ -244,6 +323,136 @@ test("the model picked on Create runs the session and its follow-ups", async () 
     });
     await waitIdle(client, id);
     assert.deepEqual(seen.map((s) => s.args[s.args.indexOf("--model") + 1]), ["sonnet", "sonnet"]);
+    // A follow-up can switch to another model of the same agent, and only to one of them.
+    const refused = await client.raw(`/api/console/sessions/${id}/message`, {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ text: "smaller", model: "gemini-4-hydrogen-low" }),
+    });
+    assert.equal(refused.status, 400);
+    assert.match(refused.text, /unknown model/);
+    assert.equal(seen.length, 2);
+    await client.raw(`/api/console/sessions/${id}/message`, {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ text: "smaller", model: "haiku" }),
+    });
+    assert.equal((await waitIdle(client, id)).model, "haiku");
+    assert.equal(seen[2]?.args[(seen[2]?.args.indexOf("--model") ?? 0) + 1], "haiku");
+  } finally {
+    await client.close();
+  }
+});
+
+test("the effort picked on Create runs the session and its follow-ups", async () => {
+  const seen: Seen[] = [];
+  setSpawner(scripted(LINES, seen));
+  const client = await liveServer();
+  const post = (url: string, body: unknown) => client.raw(url, { method: "POST", headers: headers(client), body: JSON.stringify(body) });
+  try {
+    const agents = (await client.get("/api/console/agents")).json() as Array<{ models: Array<{ efforts: Array<{ id: string }> }> }>;
+    assert.deepEqual(agents[0]?.models[0]?.efforts.map((e) => e.id), ["medium", "low", "high", "xhigh", "max"]);
+    for (const effort of ["ultra", "--resume", 5, null]) {
+      const refused = await post("/api/console/sessions", { prompt: "poster", agent: "claude-code", effort });
+      assert.equal(refused.status, 400, String(effort));
+      assert.match(refused.text, /unknown effort/);
+    }
+    // An effort this model does not have, and a model with no effort at all.
+    assert.equal((await post("/api/console/sessions", { prompt: "poster", agent: "antigravity", effort: "max" })).status, 400);
+    assert.equal((await post("/api/console/sessions", { prompt: "poster", agent: "antigravity", model: "claude-x", effort: "low" })).status, 400);
+    assert.equal(seen.length, 0);
+    const id = ((await post("/api/console/sessions", { prompt: "poster", agent: "codex", effort: "high" })).json() as { id: string }).id;
+    assert.equal((await waitIdle(client, id)).effort, "high");
+    await post(`/api/console/sessions/${id}/message`, { text: "bigger title" });
+    await waitIdle(client, id);
+    assert.equal((await post(`/api/console/sessions/${id}/message`, { text: "smaller", effort: "ultra" })).status, 400);
+    await post(`/api/console/sessions/${id}/message`, { text: "smaller", effort: "low" });
+    assert.equal((await waitIdle(client, id)).effort, "low");
+    assert.deepEqual(seen.map((s) => s.args.find((a) => a.startsWith("model_reasoning_effort="))), ["high", "high", "low"].map((e) => `model_reasoning_effort=${e}`));
+  } finally {
+    await client.close();
+  }
+});
+
+test("another agent takes a conversation over with its words and its design", async () => {
+  const seen: Seen[] = [];
+  setSpawner(scripted([
+    `{"event":"step_update","step_update":{"conversation_id":"conv-1","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"The title is in red."}}`,
+    `{"event":"result","result":{"conversation_id":"conv-1","status":"ERROR","response":"","error":"quota reached"}}`,
+  ], seen));
+  const client = await liveServer();
+  const post = (url: string, body: unknown) => client.raw(url, { method: "POST", headers: headers(client), body: JSON.stringify(body) });
+  try {
+    const design = createDesign("Handover poster", "story").id;
+    const id = ((await post("/api/console/sessions", { prompt: "a poster for Kumo", agent: "antigravity", designId: design })).json() as { id: string }).id;
+    await waitIdle(client, id);
+    const url = `/api/console/sessions/${id}/message`;
+    for (const agent of ["muse", "--resume", 5]) assert.equal((await post(url, { text: "go on", agent })).status, 400, String(agent));
+    // The models are the new agent's.
+    assert.equal((await post(url, { text: "go on", agent: "claude-code", model: "gpt-6-luna" })).status, 400);
+    assert.equal(seen.length, 1);
+
+    setSpawner(scripted(LINES, seen));
+    assert.equal((await post(url, { text: "go on in blue", agent: "claude-code" })).status, 200);
+    const taken = await waitIdle(client, id) as { agent: string; model: string; effort: string; agentSessionId: string; transcript: Array<{ kind: string; text?: string }> };
+    assert.deepEqual([taken.agent, taken.model, taken.effort, taken.agentSessionId], ["claude-code", "opus", "medium", "agent-1"]);
+    assert.ok(taken.transcript.some((e) => e.kind === "agent" && e.text === "Claude Code takes over."));
+    const args = seen[1]?.args ?? [];
+    assert.equal(seen[1]?.program, "claude");
+    // Antigravity's conversation id means nothing to Claude Code.
+    assert.ok(!args.includes("--resume"));
+    const prompt = args[args.indexOf("-p") + 1] ?? "";
+    for (const part of [design, "User: a poster for Kumo", "Agent: The title is in red.", "Stopped: quota reached"]) assert.ok(prompt.includes(part), part);
+    assert.ok(prompt.endsWith("The user's new message:\ngo on in blue"));
+
+    // Same agent again: its own conversation, the message alone.
+    await post(url, { text: "bigger", agent: "claude-code" });
+    await waitIdle(client, id);
+    const last = seen[2]?.args ?? [];
+    assert.equal(last[last.indexOf("-p") + 1], "bigger");
+    assert.deepEqual(last.slice(-2), ["--resume", "agent-1"]);
+  } finally {
+    await client.close();
+  }
+});
+
+test("a long conversation is handed over by its start and its end", () => {
+  const event = (text: string) => ({ time: 0, kind: "text" as const, text, agentSessionId: "a" });
+  const prompt = handover({ designIds: [], transcript: [{ time: 0, kind: "text", text: "FIRST" }, event("x".repeat(40_000)), event("LAST")] }, "go on");
+  assert.ok(prompt.length < 13_000);
+  for (const part of ["User: FIRST", "[...]", "Agent: LAST", "It has no design yet."]) assert.ok(prompt.includes(part), part);
+});
+
+test("a session started from the editor works on its design", async () => {
+  const seen: Seen[] = [];
+  setSpawner(scripted(LINES, seen));
+  const client = await liveServer();
+  try {
+    const unknown = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: "bigger title", agent: "claude-code", designId: "no-such-design" }),
+    });
+    assert.equal(unknown.status, 404);
+    assert.equal(seen.length, 0);
+    const design = createDesign("Editor chat", "story");
+    const made = await client.raw("/api/console/sessions", {
+      method: "POST",
+      headers: headers(client),
+      body: JSON.stringify({ prompt: "bigger title", agent: "claude-code", designId: design.id }),
+    });
+    assert.equal(made.status, 200);
+    const id = (made.json() as { id: string }).id;
+    const session = await waitIdle(client, id);
+    assert.deepEqual(session.designIds, [design.id]);
+    // The agent is told which design; the transcript keeps the user's own words.
+    const prompt = seen[0]?.args[(seen[0]?.args.indexOf("-p") ?? 0) + 1] as string;
+    assert.match(prompt, new RegExp(`existing design '${design.id}'`));
+    assert.ok(prompt.endsWith("bigger title"));
+    assert.equal((session.transcript as Array<{ text?: string }>)[0]?.text, "bigger title");
+    // The editor finds the session of its design.
+    const state = (await client.get(`/api/designs/${design.id}/state`)).json() as { session: string | null };
+    assert.equal(state.session, id);
   } finally {
     await client.close();
   }
@@ -385,6 +594,25 @@ test("uploads keep images and documents, refuse the rest, and reach the prompt",
     assert.ok(prompt.includes(`import_image before using it):\n${imagePath}`));
     assert.ok(prompt.includes(`read each and use their content):\n${notePath}`));
     assert.ok(!prompt.includes("win.ini"));
+    // A follow-up takes files too. Codex, with no file reader, finds a text in its prompt and refuses a PDF.
+    const id = (made.json() as { id: string }).id;
+    await waitIdle(client, id);
+    const follow = (body: object): Promise<Res> =>
+      client.raw(`/api/console/sessions/${id}/message`, { method: "POST", headers: headers(client), body: JSON.stringify(body) });
+    assert.equal((await follow({ text: "use this", attachments: [notePath] })).status, 200);
+    const next = seen[seen.length - 1]?.args ?? [];
+    assert.ok((next[next.indexOf("-p") + 1] as string).endsWith(`use this\n\nAttached documents (read each and use their content):\n${notePath}`));
+    await waitIdle(client, id);
+    const pdfPath = ((await send("charter.pdf", Buffer.from("%PDF-1.7\n"))).json() as { path: string }).path;
+    const runs = seen.length;
+    const refused = await follow({ text: "use this", agent: "codex", attachments: [pdfPath] });
+    assert.equal(refused.status, 400);
+    assert.match(String((refused.json() as { detail: string }).detail), /Codex cannot read a PDF/);
+    assert.equal((await follow({ text: "x", attachments: Array(9).fill(notePath) })).status, 400);
+    assert.equal(seen.length, runs);
+    assert.equal((await follow({ text: "use this", agent: "codex", attachments: [notePath] })).status, 200);
+    assert.ok(seen[seen.length - 1]?.stdin?.includes("brief.txt (use its content):\nCafé opening on Saturday"));
+    await waitIdle(client, id);
   } finally {
     await client.close();
   }

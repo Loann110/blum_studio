@@ -15,7 +15,9 @@ export function renderFlat(root: HTMLElement, st: EditorState, hooks: Background
   swatches.className = 'swatch-grid';
   for (const hex of FLAT_SWATCHES) {
     const chip = document.createElement('button');
-    chip.className = 'swatch-chip';
+    const on = current(st).kind === 'color' && current(st).color?.toLowerCase() === hex;
+    chip.className = on ? 'swatch-chip on' : 'swatch-chip';
+    chip.setAttribute('aria-pressed', String(on));
     chip.title = hex;
     chip.setAttribute('aria-label', `Background ${hex}`);
     chip.style.background = hex;
@@ -38,7 +40,10 @@ export function renderFlat(root: HTMLElement, st: EditorState, hooks: Background
   apply.className = 'btn primary';
   apply.textContent = 'Apply';
   apply.addEventListener('click', () => {
-    commitBg(hooks, { kind: 'color', color: hex.value });
+    commitBg(hooks, { kind: 'color', color: hex.value.trim() });
+  });
+  hex.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') apply.click();
   });
   // Live while the picker is open, one commit when it closes.
   pick.addEventListener('input', () => {

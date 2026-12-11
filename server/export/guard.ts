@@ -41,11 +41,18 @@ export function isAllowedFileUrl(url: string): boolean {
   return inside(p, path.resolve(assetsDir())) || inside(p, path.resolve(mediaDir()));
 }
 
-export async function guardRenderPage(page: Page, allowedFile?: string): Promise<void> {
+// With a `blocked` list the page is closed to the network too (agent code runs in it): every http(s) or socket
+// request is aborted and its address noted there.
+export async function guardRenderPage(page: Page, allowedFile?: string, blocked?: string[]): Promise<void> {
   const extra = allowedFile ? path.resolve(allowedFile) : null;
+  const refuse = async (url: string, abort: () => Promise<void>): Promise<void> => {
+    if (blocked && blocked.length < 20) blocked.push(url.slice(0, 200));
+    await abort();
+  };
+  if (blocked) await page.routeWebSocket(/.*/, (ws) => refuse(ws.url(), async () => ws.close()));
   await page.route("**/*", async (route) => {
     const url = route.request().url();
-    if (url.startsWith("data:")) {
+    if (url.startsWith("data:") || (blocked && url.startsWith("blob:"))) {
       await route.continue();
       return;
     }
@@ -54,8 +61,12 @@ export async function guardRenderPage(page: Page, allowedFile?: string): Promise
       if (isAllowedFileUrl(url) || (p && extra !== null && key(p) === key(extra))) {
         await route.continue();
       } else {
-        await route.abort();
+        await refuse(url, () => route.abort());
       }
+      return;
+    }
+    if (blocked) {
+      await refuse(url, () => route.abort());
       return;
     }
     if (url.startsWith("http://") || url.startsWith("https://")) {

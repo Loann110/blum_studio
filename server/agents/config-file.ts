@@ -21,6 +21,11 @@ export function cursorFile(): string {
   return path.join(os.homedir(), ".cursor", "mcp.json");
 }
 
+// Freebuff (terminal and desktop app) reads the MCP servers of every project from the user's home.
+export function freebuffFile(): string {
+  return path.join(os.homedir(), ".agents", "mcp.json");
+}
+
 // The app is installed when the folder that holds its config exists.
 export function appInstalled(file: string): boolean {
   try {

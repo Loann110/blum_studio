@@ -46,7 +46,7 @@ export async function withSession<T>(
 }
 
 export async function consoleAgentsRoute(_req: IncomingMessage, res: ServerResponse): Promise<void> {
-  sendJson(res, 200, await consoleAgents());
+  sendJson(res, 200, await consoleAgents(true));
 }
 
 export async function consoleListRoute(_req: IncomingMessage, res: ServerResponse): Promise<void> {

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { AGY_PERMISSIONS, agyLaunch, agyParser, BLUM_TOOL_PREFIX, claudeLaunch, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
+import { AGY_PERMISSIONS, agyLaunch, agyParser, BLUM_TOOL_PREFIX, claudeLaunch, CODEX_OFF, codexLaunch, codexParser, DESIGNER_PROMPT, parseStreamLine, READ_UPLOADS } from "../agents/console.js";
 import { setSpawner, spawnAgent } from "../agents/spawn.js";
 import { root } from "../paths.js";
 
@@ -39,9 +39,10 @@ test("claude launch is one argv array with the prompt verbatim", () => {
 });
 
 test("resume appends the agent session id", () => {
-  const spec = claudeLaunch("continue", "agent-9", undefined, "haiku");
+  const spec = claudeLaunch("continue", "agent-9", undefined, "haiku", "low");
   assert.deepEqual(spec.args.slice(-2), ["--resume", "agent-9"]);
   assert.equal(spec.args[spec.args.indexOf("--model") + 1], "haiku");
+  assert.equal(spec.args[spec.args.indexOf("--effort") + 1], "low");
   assert.equal(spec.args[spec.args.indexOf("-p") + 1], "continue");
 });
 
@@ -63,7 +64,7 @@ test("antigravity launch limits the run to the Blum tools of its own workspace f
   assert.deepEqual(entry.args, [path.join(root(), "server", "dist", "mcp.js")]);
   assert.equal(entry.env.BLUM_SESSION, "session-1");
   // A follow-up is the text alone, in the same conversation.
-  const next = agyLaunch("bigger", "conv-9", "session-1", "gemini-4-hydrogen-low");
+  const next = agyLaunch("bigger", "conv-9", "session-1", "gemini-4-hydrogen", "low");
   assert.equal(next.args[1], "bigger");
   assert.equal(next.args[next.args.indexOf("--model") + 1], "gemini-4-hydrogen-low");
   assert.deepEqual(next.args.slice(-2), ["--resume", "conv-9"]);
@@ -92,10 +93,62 @@ test("antigravity events become transcript events, a reply joined from its piece
   } }));
   assert.deepEqual([done?.kind, done?.text, done?.agentSessionId], ["done", "Ready.", "c1"]);
   assert.deepEqual(done?.usage, { tokens: 35400, cached: 19000, ms: 12300 });
-  assert.equal(parse(`{"event":"result","result":{"status":"ERROR","response":""}}`)?.kind, "error");
+  const failed = parse(`{"event":"result","result":{"status":"ERROR","response":"","error":"quota reached"}}`);
+  assert.deepEqual([failed?.kind, failed?.text], ["error", "quota reached"]);
   assert.equal(parse("not json")?.text, "not json");
   // Claude Code's tool names lose the server prefix, so the page can label them.
   assert.equal(parseStreamLine(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__blum-studio__preview"}]}}`)?.tool, "preview");
+});
+
+test("codex launch wires Blum for one run and takes away the shell, the web and file writes", () => {
+  const spec = codexLaunch(DANGEROUS, undefined, "session-1");
+  assert.equal(spec.program, "codex");
+  // The brief comes first, the request stays verbatim after it, and none of it is an argument.
+  assert.ok(spec.stdin?.startsWith(DESIGNER_PROMPT) && spec.stdin.endsWith(DANGEROUS));
+  assert.ok(!spec.args.some((a) => a.includes('"')));
+  assert.deepEqual(spec.args.slice(0, 5), ["exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"]);
+  assert.equal(spec.args[spec.args.length - 1], "-");
+  const config = spec.args.filter((_, i) => spec.args[i - 1] === "-c");
+  for (const value of [
+    "model=gpt-6-luna", "model_reasoning_effort=medium", "sandbox_mode=read-only", "web_search=disabled", "agents.enabled=false",
+    "mcp_servers.blum-create.command=node", `mcp_servers.blum-create.args=['${path.join(root(), "server", "dist", "mcp.js")}']`,
+    "mcp_servers.blum-create.default_tools_approval_mode=approve", "mcp_servers.blum-create.env.BLUM_SESSION='session-1'",
+  ]) assert.ok(config.includes(value), value);
+  const off = spec.args.filter((_, i) => spec.args[i - 1] === "--disable");
+  assert.deepEqual(off, CODEX_OFF);
+  for (const feature of ["shell_tool", "unified_exec", "multi_agent", "plugins", "apps"]) assert.ok(off.includes(feature), feature);
+  assert.ok(!off.includes("code_mode_host"));
+});
+
+test("codex events become transcript events, the last reply closing the run", () => {
+  const parse = codexParser();
+  assert.equal(parse(`{"type":"thread.started","thread_id":"t1"}`), null);
+  assert.equal(parse(`{"type":"turn.started"}`), null);
+  const tool = parse(`{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"blum-create","tool":"apply_ops","status":"in_progress"}}`);
+  assert.deepEqual([tool?.kind, tool?.tool, tool?.agentSessionId], ["tool", "apply_ops", "t1"]);
+  // The same call ending is not a second call.
+  assert.equal(parse(`{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","tool":"apply_ops","status":"completed"}}`), null);
+  assert.equal(parse(`{"type":"item.completed","item":{"type":"agent_message","text":"Ready.\\n"}}`)?.text, "Ready.");
+  const done = parse(`{"type":"turn.completed","usage":{"input_tokens":28000,"cached_input_tokens":19000,"output_tokens":200}}`);
+  assert.deepEqual([done?.kind, done?.text, done?.agentSessionId], ["done", "Ready.", "t1"]);
+  assert.deepEqual(done?.usage, { tokens: 28200, cached: 19000 });
+  assert.deepEqual([parse(`{"type":"turn.failed","error":{"message":"usage limit reached"}}`)?.kind, parse(`{"type":"error","message":"no"}`)?.text], ["error", "no"]);
+  assert.equal(codexParser()(`{"type":"turn.completed"}`)?.text, "Done.");
+  assert.equal(parse("not json")?.text, "not json");
+});
+
+test("the real spawn hands its stdin text to the process", async () => {
+  setSpawner(null);
+  const seen: string[] = [];
+  const run = spawnAgent(process.execPath, ["-e", "process.stdin.pipe(process.stdout)"], {
+    cwd: process.cwd(),
+    env: {},
+    timeoutMs: 10_000,
+    stdin: DANGEROUS,
+    onLine: (line) => seen.push(line),
+  });
+  assert.equal((await run.done).status, 0);
+  assert.deepEqual(seen, [DANGEROUS]);
 });
 
 test("stream-json lines become transcript events", () => {

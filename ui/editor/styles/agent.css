@@ -1,0 +1,104 @@
+/* Editor Agent panel: the conversation, its pickers and its composer. */
+
+/* The conversation takes the panel's height; the composer stays in view under it. */
+.agent-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 150px);
+  min-height: 320px;
+}
+
+.agent-chat .transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 10px;
+  font-size: 13px;
+}
+
+.agent-chat .line.text,
+.agent-chat .line.error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-chat .line.tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.agent-chat .line.tool .dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.agent-chat .line.error {
+  color: var(--coral);
+}
+
+.agent-chat .line.usage,
+.agent-status,
+.agent-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.agent-hint {
+  font-size: 13px;
+}
+
+.agent-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-select {
+  flex: 1 1 40%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.agent-select[hidden] {
+  display: none;
+}
+
+.agent-composer {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  resize: none;
+}
+
+.agent-composer:focus,
+.agent-select:focus-visible {
+  border-color: var(--select);
+  outline: none;
+}
+
+.agent-chat > .btn {
+  justify-content: center;
+}

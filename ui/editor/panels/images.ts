@@ -1,6 +1,7 @@
 // Editor images panel: uploads, library and insert.
-import { centerOf, drawPhotoGrid, hooks, liveReplaceTarget, replaceHint, setReplaceTarget } from './hooks.js';
-import { importUrl, uploadMedia } from '../api.js';
+import { centerOf, hooks, liveReplaceTarget, replaceHint, setReplaceTarget } from './hooks.js';
+import { drawPhotoGrid } from './photo-grid.js';
+import { uploadMedia } from '../api.js';
 import { freshId, toast, type EditorState } from '../state.js';
 import { pageOf } from '../../engine/index.js';
 
@@ -41,7 +42,7 @@ export async function renderImages(root: HTMLElement, st: EditorState): Promise<
   let timer = 0;
   const drawPhotos = async (): Promise<void> => {
     if (!hooks) return;
-    await drawPhotoGrid(grid, search.value.trim(), 60, (p) => void addPhotoUrl(p));
+    await drawPhotoGrid(grid, st.id, search.value.trim(), 60, (src) => void insertPhoto(src));
   };
   search.addEventListener('input', () => {
     window.clearTimeout(timer);
@@ -52,16 +53,6 @@ export async function renderImages(root: HTMLElement, st: EditorState): Promise<
     if (!hooks) return;
     try {
       const got = await uploadMedia(st.id, picked);
-      await insertPhoto(got.src);
-    } catch (err) {
-      toast(`Import failed: ${(err as Error).message}`);
-    }
-  };
-
-  const addPhotoUrl = async (p: { id: string; url: string }): Promise<void> => {
-    if (!hooks) return;
-    try {
-      const got = await importUrl(st.id, p.url, p.id);
       await insertPhoto(got.src);
     } catch (err) {
       toast(`Import failed: ${(err as Error).message}`);

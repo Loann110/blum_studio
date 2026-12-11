@@ -1,7 +1,7 @@
 // Editor item actions: clipboard, order, lock, group, insert.
 import { state } from '../live.js';
 import { commit } from '../commits.js';
-import { setSelection } from '../render-loop.js';
+import { renderAll, setSelection } from '../render-loop.js';
 import { deepCopyWithIds, findItem, freshGroupName, freshId, selectedToplevel, toast, type DesignItem } from '../state.js';
 import { SHAPE_DEFAULT_FILL } from '../panels/shapes.js';
 import { pageOf } from '../../engine/index.js';
@@ -82,6 +82,11 @@ export function toggleLockSel(): void {
 }
 
 export function commitText(id: string, text: string): void {
+  // An edit left without a change is no change: no undo step, no refit of the box.
+  if ((findItem(state.design, id)?.props as { text?: string } | undefined)?.text === text) {
+    renderAll();
+    return;
+  }
   void commit([{ op: 'update', id, patch: { text } }]);
 }
 

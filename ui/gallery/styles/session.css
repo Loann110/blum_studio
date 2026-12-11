@@ -124,10 +124,16 @@
   font-size: 11px;
 }
 
+/* The message on its own row, the pickers and Send under it. */
 .composer {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  align-items: flex-end;
+  align-items: center;
+}
+
+.composer .primary {
+  margin-left: auto;
 }
 
 /* The composer label reuses the global skip style, but the sticky run pane
@@ -138,7 +144,7 @@
 }
 
 .composer textarea {
-  flex: 1;
+  flex: 1 0 100%;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
@@ -157,9 +163,39 @@
   outline: none;
 }
 
+/* The attached files on their own row, under the message. */
+.composer .chips {
+  flex: 1 0 100%;
+}
+
+.composer .mini {
+  padding: 8px 10px;
+}
+
 #open-studio {
   text-decoration: none;
   display: inline-block;
+}
+
+/* The editor's dialog (pages to export) with this page's buttons. */
+.dialog .btn:not(.primary) {
+  border: var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.composer select {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: var(--radius);
+  padding: 9px 8px;
+  font-size: 13px;
+  max-width: 40%;
 }
 
 @media (max-width: 900px) {

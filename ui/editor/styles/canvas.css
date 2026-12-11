@@ -215,7 +215,8 @@
   overflow: auto;
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  /* Safe: a plain center puts the left of a page wider than the view out of the scroll's reach. */
+  justify-content: safe center;
   padding: 28px;
 }
 

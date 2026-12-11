@@ -133,3 +133,8 @@ export function startPreview(ids: string[]): void {
 export function openHref(): string {
   return current ? `/editor/?id=${encodeURIComponent(current)}` : '/designs';
 }
+
+/** The design on screen, for its downloads (null before the agent made one). */
+export function shownDesign(): string | null {
+  return current;
+}

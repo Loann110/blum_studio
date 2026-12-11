@@ -6,6 +6,7 @@ import { renderStickers } from './stickers.js';
 import { renderImages } from './images.js';
 import { renderLayers } from './layers.js';
 import { renderReview } from './review.js';
+import { renderAgent } from './agent.js';
 import { renderBackgroundPanel } from './background/index.js';
 import { type EditorState } from '../state.js';
 import { hooks, setHooks, type PanelHooks } from './hooks.js';
@@ -25,9 +26,10 @@ export async function renderPanel(root: HTMLElement, st: EditorState): Promise<v
     shapes: 'Shapes',
     stickers: 'Stickers',
     images: 'Images',
-    background: 'Background',
+    background: 'Canvas',
     layers: 'Layers',
     review: 'Review',
+    agent: 'Agent',
   };
   title.textContent = names[st.panel];
   const head = document.createElement('div');
@@ -46,6 +48,7 @@ export async function renderPanel(root: HTMLElement, st: EditorState): Promise<v
   else if (st.panel === 'images') await renderImages(root, st);
   else if (st.panel === 'background') renderBackgroundPanel(root, st, { ...hooks, designId: st.id });
   else if (st.panel === 'layers') renderLayers(root, st);
+  else if (st.panel === 'agent') await renderAgent(root, st);
   else await renderReview(root, st);
   refreshIcons();
 }

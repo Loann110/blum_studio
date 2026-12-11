@@ -47,7 +47,7 @@
       </section>
       <section class="stock" id="stock" aria-label="Stock photos">
         <h2>Stock photos</h2>
-        <p class="stock-note">Paste an API key to let agents search that service. Pexels and Pixabay photos need no attribution. Some Blum Assets images do.</p>
+        <p class="stock-note">Paste an API key to let agents search that service. Pexels and Pixabay photos need no attribution. Unsplash photos and some Blum Assets images do.</p>
         <div class="stock-card" data-service="blum">
           <div class="stock-info">
             <div class="stock-name">Blum Assets</div>
@@ -77,6 +77,17 @@
           </div>
           <div class="stock-action">
             <input class="stock-key" type="password" placeholder="Pixabay API key" autocomplete="off" />
+            <button class="primary stock-save" type="button">Save</button>
+            <button class="ghost stock-remove" type="button">Remove</button>
+          </div>
+        </div>
+        <div class="stock-card" data-service="unsplash">
+          <div class="stock-info">
+            <div class="stock-name">Unsplash</div>
+            <div class="stock-state">Not set</div>
+          </div>
+          <div class="stock-action">
+            <input class="stock-key" type="password" placeholder="Unsplash API key" autocomplete="off" />
             <button class="primary stock-save" type="button">Save</button>
             <button class="ghost stock-remove" type="button">Remove</button>
           </div>

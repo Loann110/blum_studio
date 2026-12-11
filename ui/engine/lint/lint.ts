@@ -1,7 +1,7 @@
 // Design checks (lint): small text, overflow, safe zone, overlaps,
 // contrast, placeholders, plus a 0..100 care score.
 import { pageOfDesign, type Design, type Item, type PhotoProps, type ShapeProps, type TextProps } from '../model.js';
-import { boundingBox, canvasBox, inside, overlapRatio, safeBox } from '../geometry.js';
+import { type Box, boundingBox, canvasBox, inside, overlapRatio, safeBox } from '../geometry.js';
 import { contrastRatio } from './colour.js';
 import { TEXTURE_COLOURS } from './texture-colours.js';
 
@@ -195,6 +195,16 @@ function textContrast(
   return Math.min(...behind.map((c) => contrastRatio(fg, c)));
 }
 
+// Which edges a box crosses and by how many px: agents move blindly without numbers.
+function overshoot(b: Box, zone: Box): string {
+  const out: string[] = [];
+  if (b.minY < zone.minY) out.push(`top ${Math.ceil(zone.minY - b.minY)} px above y ${zone.minY}: move down`);
+  if (b.maxY > zone.maxY) out.push(`bottom ${Math.ceil(b.maxY - zone.maxY)} px below y ${zone.maxY}: move up`);
+  if (b.minX < zone.minX) out.push(`left ${Math.ceil(zone.minX - b.minX)} px left of x ${zone.minX}: move right`);
+  if (b.maxX > zone.maxX) out.push(`right ${Math.ceil(b.maxX - zone.maxX)} px right of x ${zone.maxX}: move left`);
+  return out.join('; ');
+}
+
 // A text counts as decorative (never an overlap warning) when it holds no
 // words or its measured contrast is a faint wash below 1.5:1.
 function readableText(ratio: number | null | undefined, text: string): boolean {
@@ -238,9 +248,9 @@ export function lintModel(doc: Design): LintReport {
     if (it.type !== 'text') {
       // no zone check
     } else if (!inside(b, canvas)) {
-      add('off_canvas', 'warn', it.id, `'${it.id}' sticks out of the canvas`);
+      add('off_canvas', 'warn', it.id, `'${it.id}' sticks out of the canvas (box ${overshoot(b, canvas)})`);
     } else if (!inside(b, safe)) {
-      add('unsafe_zone', 'warn', it.id, `'${it.id}' is outside the safe zone`);
+      add('unsafe_zone', 'warn', it.id, `'${it.id}' is outside the safe zone (box ${overshoot(b, safe)}, or shrink it)`);
     }
     if (it.type === 'text') {
       const t = it.props as TextProps;

@@ -1,12 +1,14 @@
 // Console agents: which CLI may draw in the Create console, and the exact
-// argv to launch it. Claude Code and Antigravity are offered: each has all
+// argv to launch it. Claude Code, Antigravity and Codex are offered: each has all
 // three, verified with real runs: MCP wiring for one launch, a limit to the
-// Blum tools, and non-interactive resume. Other agents (Codex, Muse...) use Blum through Settings.
+// Blum tools, and non-interactive resume. Muse has the flags but no verified run yet:
+// it uses Blum through Settings, like the agents with no headless mode (Freebuff, Cursor).
 import path from "node:path";
-import { ADAPTERS } from "./adapters.js";
+import { ADAPTERS, type AgentState } from "./adapters.js";
+import { consoleModels, type ConsoleModel } from "./models.js";
 import { root } from "../paths.js";
 
-export const CONSOLE_AGENT_IDS = ["claude-code", "antigravity"] as const;
+export const CONSOLE_AGENT_IDS = ["claude-code", "antigravity", "codex"] as const;
 export type ConsoleAgentId = (typeof CONSOLE_AGENT_IDS)[number];
 
 export function isConsoleAgent(id: unknown): id is ConsoleAgentId {
@@ -16,30 +18,6 @@ export function isConsoleAgent(id: unknown): id is ConsoleAgentId {
 // Claude Code names MCP tools mcp__<server>__<tool>: keep Blum alone.
 export const BLUM_TOOL_PREFIX = "mcp__blum-studio__*";
 export const READ_UPLOADS = "Read(./**)";
-
-export interface ConsoleModel {
-  id: string; // what the CLI takes as --model
-  name: string;
-}
-
-// The models of each agent, the first one by default. The run never takes the model and effort
-// of the user's own coding sessions: those are tuned for code, not for a page.
-// shortcut: Antigravity's ids are listed by hand, read `agy models` when Google renames them.
-export const CONSOLE_MODELS: Record<ConsoleAgentId, ConsoleModel[]> = {
-  "claude-code": [
-    { id: "opus", name: "Opus" },
-    { id: "sonnet", name: "Sonnet" },
-    { id: "haiku", name: "Haiku" },
-    { id: "fable", name: "Fable" },
-  ],
-  antigravity: [
-    { id: "gemini-4-hydrogen-medium", name: "Gemini 4 Hydrogen (Medium)" },
-    { id: "gemini-4-hydrogen-low", name: "Gemini 4 Hydrogen (Low)" },
-    { id: "gemini-4-hydrogen-high", name: "Gemini 4 Hydrogen (High)" },
-    { id: "gemini-4-hydrogen-xhigh", name: "Gemini 4 Hydrogen (XHigh)" },
-  ],
-};
-const CONSOLE_EFFORT = "medium";
 
 // The Create page asks for a finished design, not a conversation. This replaces Claude Code's own
 // coding prompt (Antigravity gets it ahead of the request): the run is a designer with the Blum
@@ -59,35 +37,29 @@ export interface ConsoleAgent {
   version?: string;
   installed: boolean;
   usable: boolean; // offered in the console menu
-  models: ConsoleModel[]; // the models it can run on, the default first
+  models: ConsoleModel[]; // the default first, then the ones the account cannot run
   reason?: string; // why it cannot run (not installed)
 }
 
-export async function consoleAgents(): Promise<ConsoleAgent[]> {
-  const out: ConsoleAgent[] = [];
-  for (const id of CONSOLE_AGENT_IDS) {
+export async function consoleAgents(fresh = false): Promise<ConsoleAgent[]> {
+  const agents = await Promise.all(CONSOLE_AGENT_IDS.map(async (id): Promise<ConsoleAgent | null> => {
     const adapter = ADAPTERS.find((a) => a.id === id);
-    if (!adapter) continue;
-    let installed = false;
-    let version: string | undefined;
-    try {
-      const found = await adapter.detect();
-      installed = found.installed;
-      version = found.version;
-    } catch {
-      installed = false;
-    }
-    out.push({
+    if (!adapter) return null;
+    const [found, models] = await Promise.all([
+      adapter.detect().catch((): AgentState => ({ installed: false })),
+      consoleModels(id, fresh),
+    ]);
+    return {
       id,
       name: adapter.name,
-      version,
-      installed,
-      usable: installed,
-      models: CONSOLE_MODELS[id],
-      reason: installed ? undefined : `${adapter.name} is not installed.`,
-    });
-  }
-  return out;
+      version: found.version,
+      installed: found.installed,
+      usable: found.installed,
+      models,
+      reason: found.installed ? undefined : `${adapter.name} is not installed.`,
+    };
+  }));
+  return agents.filter((a) => a !== null);
 }
 
 /* ---- launch argv ---- */
@@ -97,6 +69,7 @@ export interface LaunchSpec {
   args: string[];
   env: Record<string, string>;
   files: Record<string, string>; // written in the working dir before the launch: relative path, content
+  stdin?: string; // the prompt, for a CLI that reads it there
   parse: (line: string) => ConsoleEvent | null; // one stdout line to zero or one transcript event
 }
 
@@ -107,15 +80,19 @@ function mcpScript(): string {
 // BLUM_SESSION reaches the MCP process Claude starts, so the designs it
 // creates are attributed to this Create session (the server's own memory is
 // another process and never sees them). BLUM_DESIGNS keeps both on one folder.
-function mcpConfig(sessionId?: string, name = "blum-studio"): string {
+function mcpEnv(sessionId?: string): Record<string, string> {
   const env: Record<string, string> = { BLUM_ROOT: root() };
   if (sessionId) env.BLUM_SESSION = sessionId;
   if (process.env.BLUM_DESIGNS) env.BLUM_DESIGNS = process.env.BLUM_DESIGNS;
-  return JSON.stringify({ mcpServers: { [name]: { command: "node", args: [mcpScript()], env } } });
+  return env;
+}
+
+function mcpConfig(sessionId?: string, name = "blum-studio"): string {
+  return JSON.stringify({ mcpServers: { [name]: { command: "node", args: [mcpScript()], env: mcpEnv(sessionId) } } });
 }
 
 // The prompt is one argv element, verbatim: no shell, no interpolation.
-export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: string, model = CONSOLE_MODELS["claude-code"][0].id): LaunchSpec {
+export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: string, model = "opus", effort = "medium"): LaunchSpec {
   const args = [
     "-p",
     prompt,
@@ -128,7 +105,7 @@ export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: stri
     "--model",
     model,
     "--effort",
-    CONSOLE_EFFORT,
+    effort,
     "--system-prompt",
     DESIGNER_PROMPT,
     // No user or project settings: their hooks, plugins and skills are for coding, and a run
@@ -149,19 +126,20 @@ export function claudeLaunch(prompt: string, resumeId?: string, sessionId?: stri
   return { program: "claude", args, env: { BLUM_ROOT: root(), CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }, files: {}, parse: parseStreamLine };
 }
 
-// Antigravity's name for this run's Blum server. Not "blum-studio": a user who connected
-// Antigravity in Settings has that name already, and it would run without the session id.
-export const AGY_SERVER = "blum-create";
+// Antigravity's and Codex's name for this run's Blum server. Not "blum-studio": a user who connected
+// the agent in Settings has that name already, and it would run without the session id.
+export const CREATE_SERVER = "blum-create";
 
 // Antigravity reads the MCP servers of one workspace from .agents/mcp_config.json and takes its
 // permission rules for one run with --settings: the Blum tools only, no command, no write, no web.
 // Reading stays allowed inside the working dir alone (the uploads), its default.
 export const AGY_PERMISSIONS = {
-  allow: [`mcp(${AGY_SERVER}/*)`],
+  allow: [`mcp(${CREATE_SERVER}/*)`],
   deny: ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "mcp(blum-studio/*)"],
 };
 
-export function agyLaunch(prompt: string, resumeId?: string, sessionId?: string, model = CONSOLE_MODELS.antigravity[0].id): LaunchSpec {
+// Antigravity names a model and its effort in one id. A session made before the effort choice has it in its model already.
+export function agyLaunch(prompt: string, resumeId?: string, sessionId?: string, model = "gemini-4-hydrogen-medium", effort?: string): LaunchSpec {
   // No system prompt flag: the designer brief opens the conversation, a follow-up already has it.
   const text = resumeId ? prompt : `${DESIGNER_PROMPT}\n\nThe request:\n${prompt}`;
   const args = [
@@ -170,7 +148,7 @@ export function agyLaunch(prompt: string, resumeId?: string, sessionId?: string,
     "--output-format",
     "stream-json",
     "--model",
-    model,
+    effort ? `${model}-${effort}` : model,
     "--disable-slash-commands",
     "--settings",
     JSON.stringify({ permissions: AGY_PERMISSIONS }),
@@ -180,13 +158,79 @@ export function agyLaunch(prompt: string, resumeId?: string, sessionId?: string,
     program: "agy",
     args,
     env: { BLUM_ROOT: root() },
-    files: { ".agents/mcp_config.json": mcpConfig(sessionId, AGY_SERVER) },
+    files: { ".agents/mcp_config.json": mcpConfig(sessionId, CREATE_SERVER) },
     parse: agyParser(),
   };
 }
 
-export function consoleLaunch(agent: string, prompt: string, resumeId?: string, sessionId?: string, model?: string): LaunchSpec {
-  return agent === "antigravity" ? agyLaunch(prompt, resumeId, sessionId, model) : claudeLaunch(prompt, resumeId, sessionId, model);
+// What Codex loses for one run: its shell, sub-agents, plugins, apps, browser, image and file tools.
+// Its tool-calling host (code_mode_host) stays: without it Codex cannot call an MCP tool.
+export const CODEX_OFF = [
+  "shell_tool", "unified_exec", "multi_agent", "multi_agent_v2", "plugins", "apps", "hooks", "browser_use", "in_app_browser",
+  "computer_use", "image_generation", "view_image", "goals", "sleep_tool", "tool_suggest",
+];
+
+// Codex takes its MCP server and its limits as config overrides for one run (-c), and nothing from
+// the user's config file. The read-only sandbox refuses the file writes of the one tool left
+// (apply_patch); the Blum tools are approved ahead, or a run with nobody to ask refuses them.
+// The prompt goes through stdin: the npm shim runs through cmd.exe, which would read its & and ".
+// shortcut: a path holding ' or & breaks this launch (TOML literal, cmd.exe), run codex.js with node if one does.
+export function codexLaunch(prompt: string, resumeId?: string, sessionId?: string, model = "gpt-6-luna", effort = "medium"): LaunchSpec {
+  const server = `mcp_servers.${CREATE_SERVER}`;
+  const config = [
+    `model=${model}`,
+    `model_reasoning_effort=${effort}`,
+    "sandbox_mode=read-only",
+    "web_search=disabled",
+    "agents.enabled=false",
+    `${server}.command=node`,
+    `${server}.args=['${mcpScript()}']`,
+    `${server}.default_tools_approval_mode=approve`,
+    ...Object.entries(mcpEnv(sessionId)).map(([key, value]) => `${server}.env.${key}='${value}'`),
+  ];
+  const args = [
+    "exec",
+    ...(resumeId ? ["resume"] : []),
+    "--json",
+    "--skip-git-repo-check",
+    "--ignore-user-config",
+    "--ignore-rules",
+    ...config.flatMap((value) => ["-c", value]),
+    ...CODEX_OFF.flatMap((feature) => ["--disable", feature]),
+    ...(resumeId ? [resumeId] : []),
+    "-",
+  ];
+  // No system prompt flag: the designer brief opens the conversation, a follow-up already has it.
+  const stdin = resumeId ? prompt : `${DESIGNER_PROMPT}\n\nThe request:\n${prompt}`;
+  return { program: "codex", args, env: { BLUM_ROOT: root() }, files: {}, stdin, parse: codexParser() };
+}
+
+export function consoleLaunch(agent: string, prompt: string, resumeId?: string, sessionId?: string, model?: string, effort?: string): LaunchSpec {
+  if (agent === "codex") return codexLaunch(prompt, resumeId, sessionId, model, effort);
+  return agent === "antigravity" ? agyLaunch(prompt, resumeId, sessionId, model, effort) : claudeLaunch(prompt, resumeId, sessionId, model, effort);
+}
+
+// The prompt of an agent that has no conversation of its own to resume: the user switched agents, or
+// the last run died before it had one. The design holds the work, the words say what it is for.
+// The whole prompt is one argument, and Windows takes 32,767 characters of them.
+const HANDOVER_CHARS = 12_000;
+
+export function handover(session: { transcript: ConsoleEvent[]; designIds: string[] }, text: string): string {
+  const lines: string[] = [];
+  for (const event of session.transcript) {
+    if (!event.text || event.kind === "agent") continue;
+    // Only the user's messages come without an agent session id.
+    const who = event.kind === "error" ? "Stopped" : event.kind === "text" && !event.agentSessionId ? "User" : "Agent";
+    const line = `${who}: ${event.text}`;
+    if (line !== lines[lines.length - 1]) lines.push(line); // the run's result repeats the last reply
+  }
+  let past = lines.join("\n\n");
+  // The first request and the latest exchanges matter most.
+  if (past.length > HANDOVER_CHARS) past = `${past.slice(0, HANDOVER_CHARS / 2)}\n\n[...]\n\n${past.slice(-HANDOVER_CHARS / 2)}`;
+  const work = session.designIds.length
+    ? `Its designs: ${session.designIds.join(", ")}. Read the one concerned with get_design and go on from it: do not start over, and create another design only if the user asks for one.`
+    : "It has no design yet.";
+  return `You take over a conversation another agent started. ${work}\n\nThe conversation so far:\n${past}\n\nThe user's new message:\n${text}`;
 }
 
 /* ---- stream-json events ---- */
@@ -203,7 +247,7 @@ export interface ConsoleUsage {
 
 export interface ConsoleEvent {
   time: number;
-  kind: "text" | "tool" | "done" | "error";
+  kind: "text" | "tool" | "done" | "error" | "agent"; // agent: another one takes the conversation over
   text?: string;
   tool?: string;
   agentSessionId?: string;
@@ -307,7 +351,8 @@ export function agyParser(): (line: string, now?: number) => ConsoleEvent | null
       return {
         time: now,
         kind: result.status === "SUCCESS" ? "done" : "error",
-        text: typeof result.response === "string" && result.response.trim() ? result.response.trim() : "Done.",
+        // A failed run says why in error (a quota reached).
+        text: [result.response, result.error].find((t): t is string => typeof t === "string" && t.trim() !== "")?.trim() ?? "Done.",
         agentSessionId: typeof result.conversation_id === "string" ? result.conversation_id : undefined,
         usage: Object.keys(usage).length ? usage : undefined,
       };
@@ -334,5 +379,51 @@ export function agyParser(): (line: string, now?: number) => ConsoleEvent | null
       return tool ? { time: now, kind: "tool", tool, agentSessionId } : null;
     }
     return null;
+  };
+}
+
+/* ---- Codex's JSONL events ---- */
+
+// A parser for one run: Codex names its conversation once, at the start, and ends a turn with the
+// usage alone. The id is carried on every event and the last reply closes the run.
+export function codexParser(): (line: string, now?: number) => ConsoleEvent | null {
+  let agentSessionId: string | undefined;
+  let reply = "";
+  return (line, now = Date.now()) => {
+    const trimmed = line.trim();
+    if (!trimmed) return null;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      return { time: now, kind: "text", text: trimmed };
+    }
+    if (typeof parsed !== "object" || !parsed) return null;
+    const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+    const item = (parsed.item ?? {}) as Record<string, unknown>;
+    if (parsed.type === "thread.started" && typeof parsed.thread_id === "string") agentSessionId = parsed.thread_id;
+    if (parsed.type === "item.started" && item.type === "mcp_tool_call" && text(item.tool)) {
+      return { time: now, kind: "tool", tool: text(item.tool), agentSessionId };
+    }
+    if (parsed.type === "item.completed" && item.type === "agent_message" && text(item.text)) {
+      reply = text(item.text);
+      return { time: now, kind: "text", text: reply, agentSessionId };
+    }
+    if (parsed.type === "item.completed" && item.type === "error" && text(item.message)) {
+      return { time: now, kind: "error", text: text(item.message), agentSessionId };
+    }
+    if (parsed.type === "turn.failed" || parsed.type === "error") {
+      const message = text((parsed.error as { message?: unknown } | undefined)?.message) || text(parsed.message);
+      return { time: now, kind: "error", text: message || "Codex stopped with an error.", agentSessionId };
+    }
+    if (parsed.type !== "turn.completed") return null;
+    const raw = (parsed.usage ?? {}) as Record<string, unknown>;
+    const num = (value: unknown): number | undefined =>
+      typeof value === "number" && Number.isFinite(value) ? value : undefined;
+    const usage: ConsoleUsage = {};
+    // input_tokens holds the cached ones, as Claude Code's count does.
+    if (num(raw.input_tokens) !== undefined) usage.tokens = (num(raw.input_tokens) as number) + (num(raw.output_tokens) ?? 0);
+    if (num(raw.cached_input_tokens) !== undefined) usage.cached = num(raw.cached_input_tokens);
+    return { time: now, kind: "done", text: reply || "Done.", agentSessionId, usage: Object.keys(usage).length ? usage : undefined };
   };
 }

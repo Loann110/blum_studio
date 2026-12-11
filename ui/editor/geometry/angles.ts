@@ -63,8 +63,11 @@ export function normalizeAngle(angle: number): number {
   return Math.round(a * 10) / 10;
 }
 
-/** Rotation sticks to multiples of 15° when it comes within 4° of one. */
+/**
+ * Rotation sticks to multiples of 45° when it comes within 3° of one. Every other angle stays
+ * free: a wider net (15° steps, 4° each side) left more than half of the angles out of reach.
+ */
 export function snapAngle(angle: number): number {
-  const near = Math.round(angle / 15) * 15;
-  return Math.abs(angle - near) <= 4 ? near : angle;
+  const near = Math.round(angle / 45) * 45;
+  return Math.abs(angle - near) <= 3 ? near : angle;
 }

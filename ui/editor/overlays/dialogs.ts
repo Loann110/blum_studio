@@ -1,5 +1,5 @@
-// House confirm and prompt dialogs: the same questions window.confirm and
-// window.prompt used to ask, in the app's own style (.dialog-back).
+// House dialogs in the app's own style (.dialog-back): confirm and prompt, in
+// place of the window's, and the choice of pages to export.
 import { closeFloating } from './hooks.js';
 
 let seq = 0;
@@ -127,5 +127,50 @@ export function promptDialog(opts: {
     box.append(field, actions);
     input.focus();
     input.select();
+  });
+}
+
+/** Which pages to export: resolves their numbers in order, null on cancel, Escape or backdrop click. */
+export function pagesDialog(title: string, count: number, first: number[]): Promise<number[] | null> {
+  return shell<number[] | null>(title, null, (box, finish) => {
+    const check = (text: string, checked: boolean): { row: HTMLLabelElement; input: HTMLInputElement } => {
+      const row = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = checked;
+      row.append(input, text);
+      return { row, input };
+    };
+    const all = check('All pages', false);
+    all.row.className = 'page-all';
+    const pages = Array.from({ length: count }, (_, i) => check(`Page ${i + 1}`, first.includes(i + 1)));
+    const list = document.createElement('div');
+    list.className = 'page-list';
+    list.append(...pages.map((p) => p.row));
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    const cancel = document.createElement('button');
+    cancel.className = 'btn';
+    cancel.textContent = 'Cancel';
+    const go = document.createElement('button');
+    go.className = 'btn primary';
+    const sync = (): void => {
+      const picked = pages.filter((p) => p.input.checked).length;
+      all.input.checked = picked === count;
+      all.input.indeterminate = picked > 0 && picked < count;
+      go.disabled = picked === 0;
+      go.textContent = picked === 1 ? 'Export 1 page' : `Export ${picked} pages`;
+    };
+    all.input.addEventListener('change', () => {
+      for (const p of pages) p.input.checked = all.input.checked;
+      sync();
+    });
+    list.addEventListener('change', sync);
+    cancel.addEventListener('click', () => finish(null));
+    go.addEventListener('click', () => finish(pages.flatMap((p, i) => (p.input.checked ? [i + 1] : []))));
+    actions.append(cancel, go);
+    box.append(all.row, list, actions);
+    sync();
+    go.focus();
   });
 }

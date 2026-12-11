@@ -216,12 +216,34 @@ export async function importUrl(
   ).json()) as { src: string; path: string };
 }
 
-export function exportUrl(id: string, page: number): string {
-  return `/api/designs/${encodeURIComponent(id)}/png?page=${page}`;
+export interface StockRow {
+  id: string;
+  description: string;
+  photographer: string;
+  page: string;
+  thumb: string;
 }
 
-export function exportPdfUrl(id: string): string {
-  return `/api/designs/${encodeURIComponent(id)}/pdf`;
+/** Blum Assets, Pexels, Pixabay and Unsplash, each with the user's key; `unset` names the ones without. */
+export async function searchStock(query: string): Promise<{ photos: StockRow[]; notes: string[]; unset: string[] }> {
+  return (await (
+    await call('/api/stock/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
+      body: JSON.stringify({ query }),
+    })
+  ).json()) as { photos: StockRow[]; notes: string[]; unset: string[] };
+}
+
+/** Brings a stock photo in by its id; `attribution` is the credit line its licence asks for. */
+export async function importStock(id: string, stock: string): Promise<{ src: string; attribution?: string }> {
+  return (await (
+    await call(`/api/designs/${encodeURIComponent(id)}/media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
+      body: JSON.stringify({ stock }),
+    })
+  ).json()) as { src: string; attribution?: string };
 }
 
 /* ---- server-call queue ---- */

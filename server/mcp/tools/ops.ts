@@ -4,6 +4,7 @@ import { applyOps, getPage, pageCount } from "../../../ui/engine/index.js";
 import { historyFor } from "../../histories.js";
 import { saveDesign } from "../../store.js";
 import { touchedIds, walkIds } from "../compact.js";
+import { withComponentTexts } from "../component-items.js";
 import { fitTexts } from "./fit.js";
 import { badSticker, loadDesign, refuseTemplate, toolError, withDesignLock } from "../trust.js";
 
@@ -103,24 +104,25 @@ function idsOn(design: Record<string, unknown>, page: number): Set<string> {
   return page <= pageCount(design) ? walkIds(getPage(design, page).items) : new Set<string>();
 }
 
-export async function applyOpsTool(id: unknown, ops: unknown, page: unknown = 1): Promise<string> {
+export async function applyOpsTool(id: unknown, asked: unknown, page: unknown = 1): Promise<string> {
   const refused = refuseTemplate(id);
   if (refused) return refused;
   const { err } = loadDesign(id);
   if (err) return err;
-  if (!Array.isArray(ops) || !ops.length) {
+  if (!Array.isArray(asked) || !asked.length) {
     return toolError("ops must be a non-empty list of op objects (see api_info('ops'))");
   }
-  const rejected = rejectSilentShapes(ops as Op[]);
+  const rejected = rejectSilentShapes(asked as Op[]);
   if (rejected) return rejected;
   if (typeof page !== "number" || !Number.isInteger(page) || page < 1) return toolError("page must be a page number, from 1");
-  const misordered = pageOpAfterItemOp(ops as Op[]);
+  const misordered = pageOpAfterItemOp(asked as Op[]);
   if (misordered) return misordered;
   return withDesignLock(id as string, async () => {
     // Re-read inside the lock: the editor may have saved since loadDesign.
     const fresh = loadDesign(id);
     if (fresh.err) return fresh.err;
     const before = idsOn(fresh.design as Record<string, unknown>, page);
+    const ops = before.size ? withComponentTexts(asked as Op[], getPage(fresh.design as Record<string, unknown>, page).items) : asked;
     let updated: Record<string, unknown>;
     try {
       updated = applyOps(fresh.design as Record<string, unknown>, ops as Op[], page) as Record<string, unknown>;

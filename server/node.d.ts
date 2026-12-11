@@ -35,7 +35,7 @@ declare module "node:http" {
   export interface ClientRequest {
     on(event: "error", fn: (e: Error) => void): void;
     destroy(err?: Error): void;
-    end(): void;
+    end(data?: string): void;
   }
   export interface RequestOptions {
     hostname?: string;
@@ -143,7 +143,7 @@ declare module "node:https" {
   export interface ClientRequest {
     on(event: "error", fn: (e: Error) => void): void;
     destroy(err?: Error): void;
-    end(): void;
+    end(data?: string): void;
   }
   export interface RequestOptions {
     hostname?: string;
@@ -179,7 +179,7 @@ declare module "node:child_process" {
   }
   export interface SpawnStdin {
     write(data: string): void;
-    end(): void;
+    end(data?: string): void;
   }
   export interface ChildProcess {
     pid?: number;
@@ -286,4 +286,8 @@ declare class Buffer extends Uint8Array {
   includes(search: string | number | Uint8Array, byteOffset?: number, encoding?: string): boolean;
   indexOf(search: string | number | Uint8Array, byteOffset?: number, encoding?: string): number;
   write(s: string): void;
+}
+
+declare module "node:zlib" {
+  export function inflateSync(data: Uint8Array): Buffer;
 }

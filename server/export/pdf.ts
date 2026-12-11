@@ -31,11 +31,11 @@ export function layoutWidthPx(design: { format?: string; width?: number; height?
   return page.width;
 }
 
-// Every page of the design, one PDF page each, in order.
-export async function exportPdf(id: string, out?: string | null): Promise<string> {
+// One PDF page for each page asked for, every page of the design by default.
+export async function exportPdf(id: string, out?: string | null, only?: number[]): Promise<string> {
   const whole = getDesign(id);
   const design = whole as unknown as { format?: string; width?: number; height?: number };
-  const pages = Array.from({ length: pageCount(whole) }, (_, i) => getPage(whole, i + 1));
+  const pages = (only ?? Array.from({ length: pageCount(whole) }, (_, i) => i + 1)).map((n) => getPage(whole, n));
   const target = out ?? path.join(designsDir(), `${id}.pdf`);
   const page = pageOf(design.format ?? "story", design.width, design.height);
   const cssW = layoutWidthPx(design);

@@ -166,6 +166,19 @@ body {
   min-height: 0;
 }
 
+/* The list scrolls in a short window instead of running under the footer. */
+#recents {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+/* The thumb shows only while the pointer is over the list. */
+#recents:hover {
+  scrollbar-color: var(--side-line) transparent;
+}
+
 .recents h2 {
   margin: 0;
   padding: 0 8px;

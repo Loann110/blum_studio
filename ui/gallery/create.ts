@@ -1,7 +1,9 @@
 // Create: the home page. One big prompt, format pills, file uploads, the
-// agent and model pickers, then hand off to the session page once the run starts.
+// agent, model and effort pickers, then hand off to the session page once the run starts.
 import { FORMATS } from '../engine/index.js';
 import { renderRecents } from './designs/recents.js';
+import { mountAttachments } from './session/attach.js';
+import { fillPickers, type ChatModel } from './session/chat.js';
 
 interface ConsoleAgent {
   id: string;
@@ -10,7 +12,7 @@ interface ConsoleAgent {
   installed: boolean;
   usable: boolean;
   reason?: string;
-  models: Array<{ id: string; name: string }>;
+  models: ChatModel[];
 }
 
 const promptEl = document.getElementById('prompt') as HTMLTextAreaElement;
@@ -19,23 +21,22 @@ const statusEl = document.getElementById('status') as HTMLElement;
 const formatsEl = document.getElementById('formats') as HTMLElement;
 const chipsEl = document.getElementById('chips') as HTMLElement;
 const attachEl = document.getElementById('attach') as HTMLButtonElement;
-const fileEl = document.getElementById('file') as HTMLInputElement;
 const agentButton = document.getElementById('agent-button') as HTMLButtonElement;
 const agentMenu = document.getElementById('agent-menu') as HTMLElement;
 const modelEl = document.getElementById('model') as HTMLSelectElement;
+const effortEl = document.getElementById('effort') as HTMLSelectElement;
 
 let agents: ConsoleAgent[] = [];
 let agentId: string | null = null;
 let format = 'story';
 let sending = false;
-const attachments: string[] = [];
+const files = mountAttachments(attachEl, chipsEl, (text) => { statusEl.textContent = text; });
 
 initTheme();
 renderRecents();
 void loadAgents();
 buildPills();
 wireComposer();
-wireAttachments();
 
 /* ---- theme (same switch as the other gallery pages) ---- */
 
@@ -127,34 +128,27 @@ async function loadAgents(): Promise<void> {
 function paintAgentButton(): void {
   const current = agents.find((a) => a.id === agentId);
   agentButton.textContent = current ? current.name : 'Choose an agent';
-  buildModels(current?.models ?? []);
+  fillPickers(modelEl, effortEl, current?.models ?? [], lastPick('blum-model'), lastPick('blum-effort'));
 }
 
-// The agent's models, the server's default first; the last one picked comes back on the next visit.
-function buildModels(models: ConsoleAgent['models']): void {
-  modelEl.innerHTML = '';
-  modelEl.hidden = models.length === 0;
-  for (const model of models) {
-    const option = document.createElement('option');
-    option.value = model.id;
-    option.textContent = model.name;
-    modelEl.append(option);
-  }
+// The last model and effort picked come back on the next visit.
+function lastPick(key: string): string | undefined {
   try {
-    const last = localStorage.getItem('blum-model') ?? '';
-    if (models.some((m) => m.id === last)) modelEl.value = last;
+    return localStorage.getItem(key) ?? undefined;
   } catch {
-    /* no storage: the default stays */
+    return undefined; // no storage: the default stays
   }
 }
 
-modelEl.addEventListener('change', () => {
-  try {
-    localStorage.setItem('blum-model', modelEl.value);
-  } catch {
-    /* no storage: the choice lasts for this page */
-  }
-});
+for (const [select, key] of [[modelEl, 'blum-model'], [effortEl, 'blum-effort']] as const) {
+  select.addEventListener('change', () => {
+    try {
+      localStorage.setItem(key, select.value);
+    } catch {
+      /* no storage: the choice lasts for this page */
+    }
+  });
+}
 
 function buildAgentMenu(): void {
   agentMenu.innerHTML = '';
@@ -212,40 +206,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') closeMenu();
 });
 
-/* ---- attachments: photos the agent imports, documents it reads ---- */
-
-function wireAttachments(): void {
-  attachEl.addEventListener('click', () => fileEl.click());
-  fileEl.addEventListener('change', () => {
-    const files = [...(fileEl.files ?? [])];
-    fileEl.value = '';
-    for (const file of files) void uploadFile(file);
-  });
-}
-
-async function uploadFile(file: File): Promise<void> {
-  const chip = document.createElement('span');
-  chip.className = 'chip';
-  chip.textContent = `Uploading ${file.name}…`;
-  chipsEl.append(chip);
-  try {
-    const body = new FormData();
-    body.append('file', file, file.name);
-    const res = await fetch('/api/console/uploads', {
-      method: 'POST',
-      headers: { 'X-Blum-Request': '1' },
-      body,
-    });
-    if (!res.ok) throw new Error();
-    const { path } = (await res.json()) as { path: string };
-    attachments.push(path);
-    chip.textContent = file.name;
-  } catch {
-    chip.remove();
-    statusEl.textContent = `Could not attach ${file.name}: use an image, a PDF or a text file (TXT, MD, CSV, JSON).`;
-  }
-}
-
 /* ---- send (Enter sends, Shift+Enter breaks the line) ---- */
 
 function wireComposer(): void {
@@ -273,14 +233,16 @@ async function send(): Promise<void> {
     const res = await fetch('/api/console/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Blum-Request': '1' },
-      body: JSON.stringify({ prompt, agent: agentId, format, attachments, model: modelEl.value || undefined }),
+      body: JSON.stringify({ prompt, agent: agentId, format, attachments: await files.paths(), model: modelEl.value || undefined, effort: effortEl.value || undefined }),
     });
     if (res.status === 409) {
       statusEl.textContent = 'Another agent is already running. Wait for it, then retry.';
       return;
     }
     if (!res.ok) {
-      statusEl.textContent = 'Could not start the agent. Try again.';
+      // A refusal says why (an agent that cannot read documents): show it.
+      const detail = res.status === 400 ? ((await res.json()) as { detail?: string }).detail : undefined;
+      statusEl.textContent = detail ?? 'Could not start the agent. Try again.';
       return;
     }
     const { id } = (await res.json()) as { id: string };

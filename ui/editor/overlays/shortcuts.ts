@@ -25,6 +25,7 @@ export function showShortcuts(): void {
     ['Double-click', 'Edit text on the canvas'],
     ['Shift+click', 'Add to the selection'],
     ['Ctrl+wheel', 'Zoom around the pointer'],
+    ['Wheel / Shift+wheel', 'Move up and down / left and right when zoomed in'],
     ['Ctrl+0', 'Fit to screen'],
     ['?', 'This dialog'],
   ];

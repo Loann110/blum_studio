@@ -2984,7 +2984,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "t1",
-     "message": "'t1' sticks out of the canvas"
+     "message": "'t1' sticks out of the canvas (box left 350 px left of x 0: move right)"
     }
    ],
    "score": 92
@@ -3063,7 +3063,7 @@
      "check": "unsafe_zone",
      "level": "warn",
      "item": "plain",
-     "message": "'plain' is outside the safe zone"
+     "message": "'plain' is outside the safe zone (box bottom 120 px below y 1640: move up, or shrink it)"
     }
    ],
    "score": 92
@@ -3212,7 +3212,7 @@
      "check": "unsafe_zone",
      "level": "warn",
      "item": "plain",
-     "message": "'plain' is outside the safe zone"
+     "message": "'plain' is outside the safe zone (box bottom 120 px below y 1640: move up, or shrink it)"
     }
    ],
    "score": 92
@@ -14035,7 +14035,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "title",
-     "message": "'title' sticks out of the canvas"
+     "message": "'title' sticks out of the canvas (box left 449 px left of x 0: move right)"
     }
    ],
    "score": 92
@@ -14414,7 +14414,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "t1",
-     "message": "'t1' sticks out of the canvas"
+     "message": "'t1' sticks out of the canvas (box left 350 px left of x 0: move right)"
     }
    ],
    "score": 92
@@ -17862,13 +17862,13 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "c1",
-     "message": "'c1' sticks out of the canvas"
+     "message": "'c1' sticks out of the canvas (box bottom 100 px below y 1920: move up; right 450 px right of x 1080: move left)"
     },
     {
      "check": "off_canvas",
      "level": "warn",
      "item": "c2",
-     "message": "'c2' sticks out of the canvas"
+     "message": "'c2' sticks out of the canvas (box bottom 100 px below y 1920: move up; right 450 px right of x 1080: move left)"
     },
     {
      "check": "overlap",
@@ -28787,19 +28787,19 @@
      "check": "unsafe_zone",
      "level": "warn",
      "item": "a",
-     "message": "'a' is outside the safe zone"
+     "message": "'a' is outside the safe zone (box right 64 px right of x 1016: move left, or shrink it)"
     },
     {
      "check": "unsafe_zone",
      "level": "warn",
      "item": "b",
-     "message": "'b' is outside the safe zone"
+     "message": "'b' is outside the safe zone (box right 64 px right of x 1016: move left, or shrink it)"
     },
     {
      "check": "unsafe_zone",
      "level": "warn",
      "item": "c",
-     "message": "'c' is outside the safe zone"
+     "message": "'c' is outside the safe zone (box right 64 px right of x 1016: move left, or shrink it)"
     }
    ],
    "score": 76
@@ -29151,7 +29151,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "b",
-     "message": "'b' sticks out of the canvas"
+     "message": "'b' sticks out of the canvas (box right 832 px right of x 1080: move left)"
     }
    ],
    "score": 92
@@ -29503,7 +29503,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "b",
-     "message": "'b' sticks out of the canvas"
+     "message": "'b' sticks out of the canvas (box right 832 px right of x 1080: move left)"
     },
     {
      "check": "overlap",
@@ -29861,7 +29861,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "b",
-     "message": "'b' sticks out of the canvas"
+     "message": "'b' sticks out of the canvas (box right 832 px right of x 1080: move left)"
     }
    ],
    "score": 92
@@ -36825,7 +36825,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "same",
-     "message": "'same' sticks out of the canvas"
+     "message": "'same' sticks out of the canvas (box bottom 100 px below y 1920: move up; right 450 px right of x 1080: move left)"
     },
     {
      "check": "overlap",
@@ -39090,7 +39090,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "wide",
-     "message": "'wide' sticks out of the canvas"
+     "message": "'wide' sticks out of the canvas (box right 4370 px right of x 1080: move left)"
     }
    ],
    "score": 92
@@ -39165,7 +39165,7 @@
      "check": "off_canvas",
      "level": "warn",
      "item": "wide",
-     "message": "'wide' sticks out of the canvas"
+     "message": "'wide' sticks out of the canvas (box right 4370 px right of x 1080: move left)"
     }
    ],
    "score": 92
@@ -49197,13 +49197,13 @@
      "check": "unsafe_zone",
      "level": "warn",
      "item": "a",
-     "message": "'a' is outside the safe zone"
+     "message": "'a' is outside the safe zone (box left 64 px left of x 64: move right, or shrink it)"
     },
     {
      "check": "off_canvas",
      "level": "warn",
      "item": "b",
-     "message": "'b' sticks out of the canvas"
+     "message": "'b' sticks out of the canvas (box right 768 px right of x 1080: move left)"
     }
    ],
    "score": 84

@@ -1,0 +1,70 @@
+/* Editor Canvas panel: the page's colour, gradient, pattern and grain. */
+
+/* Two even rows of colours, clear of the field under them. */
+.side-panel .swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 26px);
+  gap: 6px 4px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.gradient-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.swatch-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+  cursor: pointer;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.swatch-card:hover {
+  border-color: var(--muted);
+}
+
+.swatch-card.on {
+  border-color: var(--select);
+  box-shadow: 0 0 0 1px var(--select);
+}
+
+.swatch-card .swatch {
+  height: 34px;
+}
+
+.swatch-card .pname {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.side-panel .range-value {
+  font-size: 13px;
+}
+
+.pattern-settings {
+  margin-top: 12px;
+}
+
+.side-panel .stepper-value {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 4px;
+}
+
+.row input[type="color"] {
+  flex: none;
+}

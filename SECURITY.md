@@ -1,17 +1,13 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-Security updates are provided for the latest stable
-release of Blum Studio.
+Security fixes go into the latest release of Blum Studio.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Please report security vulnerabilities privately using
-GitHub's private vulnerability reporting feature.
-
-Do not disclose vulnerabilities in public issues
+Report it privately through GitHub: open the repository's **Security** tab and
+choose **Report a vulnerability**. Please don't disclose it in a public issue
 before a fix is available.
 
-We will investigate reported vulnerabilities and
-provide fixes as appropriate.
+We look into every report and publish a fix when one is needed.

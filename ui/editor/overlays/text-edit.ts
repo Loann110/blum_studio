@@ -85,6 +85,8 @@ export function startTextEdit(id: string): void {
   let gutter: HTMLDivElement | null = null;
   if (listKind) {
     area.style.paddingLeft = '1.2em';
+    // The gutter is inside the measured width: lines wrap where the rendered ones do.
+    area.style.boxSizing = 'border-box';
     gutter = document.createElement('div');
     gutter.className = 'list-gutter';
     gutter.setAttribute('aria-hidden', 'true');

@@ -2,12 +2,14 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { fail, readJson, sendJson } from "../../http.js";
+import { fail, needDesign, readJson, sendJson } from "../../http.js";
 import { consoleDir, newSession, saveSession } from "../../sessions.js";
-import { CONSOLE_MODELS, consoleAgents, consoleLaunch, isConsoleAgent } from "../../agents/console.js";
+import { consoleAgents, consoleLaunch, handover, isConsoleAgent } from "../../agents/console.js";
+import { consoleModels, type ConsoleModel } from "../../agents/models.js";
 import { spawnAgent } from "../../agents/spawn.js";
 import { activeRun, bodyOf, guarded, setActiveRun } from "./shared.js";
 import { setActiveSessionId } from "../../sessions.js";
+import { withFiles } from "./attachments.js";
 import { load, withSession, type Known } from "./sessions.js";
 
 const RUN_TIMEOUT_MS = 10 * 60_000;
@@ -21,7 +23,7 @@ function launch(session: Known, text: string): void {
   session.status = "running";
   session.updatedAt = Date.now();
   saveSession(session);
-  const spec = consoleLaunch(session.agent, text, session.agentSessionId, session.id, session.model);
+  const spec = consoleLaunch(session.agent, text, session.agentSessionId, session.id, session.model, session.effort);
   fs.mkdirSync(consoleDir(), { recursive: true });
   for (const [name, content] of Object.entries(spec.files)) {
     const file = path.join(consoleDir(), name);
@@ -32,6 +34,7 @@ function launch(session: Known, text: string): void {
     cwd: consoleDir(),
     env: spec.env,
     timeoutMs: timeoutMs(),
+    stdin: spec.stdin,
     onLine: (line) => {
       const event = spec.parse(line);
       if (!event) return;
@@ -84,6 +87,26 @@ function launch(session: Known, text: string): void {
   });
 }
 
+// The model and effort of a request, the defaults for what it leaves out. Null once a 400 is sent.
+function pick(res: ServerResponse, models: ConsoleModel[], model: unknown, effort: unknown): { model: string; effort?: string } | null {
+  const open = models.filter((m) => !m.locked);
+  const chosen = model === undefined ? open[0] : models.find((m) => m.id === model);
+  if (!chosen) {
+    fail(res, 400, `unknown model (use ${open.map((m) => m.id).join(", ")})`);
+    return null;
+  }
+  if (chosen.locked) {
+    fail(res, 400, `${chosen.name} cannot run here: ${chosen.locked}`);
+    return null;
+  }
+  const level = effort === undefined ? chosen.efforts[0] : chosen.efforts.find((e) => e.id === effort);
+  if (effort !== undefined && !level) {
+    fail(res, 400, `unknown effort (${chosen.name} takes ${chosen.efforts.map((e) => e.id).join(", ") || "none"})`);
+    return null;
+  }
+  return { model: chosen.id, effort: level?.id };
+}
+
 export async function consoleCreateRoute(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (!guarded(req, res)) return;
   let body: Record<string, unknown>;
@@ -103,12 +126,8 @@ export async function consoleCreateRoute(req: IncomingMessage, res: ServerRespon
     fail(res, 400, "unknown agent");
     return;
   }
-  const models = CONSOLE_MODELS[agent].map((m) => m.id);
-  const model = body.model === undefined ? models[0] : body.model;
-  if (typeof model !== "string" || !models.includes(model)) {
-    fail(res, 400, `unknown model (use ${models.join(", ")})`);
-    return;
-  }
+  const picked = pick(res, await consoleModels(agent), body.model, body.effort);
+  if (!picked) return;
   const usable = (await consoleAgents()).find((a) => a.id === agent);
   if (!usable?.usable) {
     fail(res, 400, usable?.reason ?? "this agent is not available in the console");
@@ -118,34 +137,24 @@ export async function consoleCreateRoute(req: IncomingMessage, res: ServerRespon
     fail(res, 409, "another agent is already running");
     return;
   }
+  // From the editor: the session works on a design that exists.
+  const designId = typeof body.designId === "string" ? body.designId : "";
+  if (designId && !needDesign(res, designId)) return;
   const format = typeof body.format === "string" && body.format ? body.format : "story";
-  // Only files staged by the uploads route: a client cannot point the agent elsewhere.
-  const staged = Array.isArray(body.attachments)
-    ? (body.attachments as unknown[]).filter((p): p is string =>
-      typeof p === "string" && path.dirname(path.resolve(p)) === path.resolve(consoleDir())).slice(0, 8)
-    : [];
-  const isImage = (p: string): boolean => /\.(png|jpe?g|webp|gif|svg)$/i.test(p);
-  const photos = staged.filter(isImage);
-  const documents = staged.filter((p) => !isImage(p));
-  let full = prompt;
-  if (photos.length) full += `\n\nAttached photos (import each with import_image before using it):\n${photos.join("\n")}`;
-  if (documents.length) full += `\n\nAttached documents (read each and use their content):\n${documents.join("\n")}`;
-  const session = newSession(prompt.split("\n")[0] ?? "Untitled", agent, format, model) as Known;
-  session.transcript.push({ time: Date.now(), kind: "text", text: full });
+  const message = withFiles(res, agent, prompt, body.attachments);
+  if (!message) return;
+  const session = newSession(prompt.split("\n")[0] ?? "Untitled", agent, format, picked.model, picked.effort) as Known;
+  if (designId) session.designIds.push(designId);
+  session.transcript.push({ time: Date.now(), kind: "text", text: message.shown });
   saveSession(session);
-  launch(session, full);
+  // The transcript keeps the user's words; only the agent reads which design they are about.
+  launch(session, designId ? `Work on the existing design '${designId}': read it with get_design, then change it. Do not create another design.\n\n${message.prompt}` : message.prompt);
   sendJson(res, 200, { id: session.id });
 }
 
 export async function consoleMessageRoute(req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
   if (!guarded(req, res)) return;
-  await withSession(res, id, async (session) => {
-    if (activeRun()) {
-      fail(res, 409, "another agent is already running");
-      return;
-    }
-    await startRun(session, req, res);
-  });
+  await withSession(res, id, (session) => startRun(session, req, res));
 }
 
 async function startRun(session: Known, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -161,9 +170,38 @@ async function startRun(session: Known, req: IncomingMessage, res: ServerRespons
     fail(res, 400, "text must not be empty");
     return;
   }
-  session.transcript.push({ time: Date.now(), kind: "text", text });
+  if (activeRun()) {
+    fail(res, 409, "another agent is already running");
+    return;
+  }
+  // A follow-up can switch to another model, effort or agent.
+  const next = body.agent === undefined || body.agent === session.agent ? null : (await consoleAgents()).find((a) => a.id === body.agent);
+  if (next === undefined || next?.usable === false) {
+    fail(res, 400, next?.reason ?? "unknown agent");
+    return;
+  }
+  if (next || body.model !== undefined || body.effort !== undefined) {
+    const models = next?.models ?? (isConsoleAgent(session.agent) ? await consoleModels(session.agent) : []);
+    const picked = pick(res, models, body.model ?? (next ? undefined : session.model), body.effort);
+    if (!picked) return;
+    Object.assign(session, picked);
+  }
+  const message = withFiles(res, next?.id ?? session.agent, text, body.attachments);
+  if (!message) return;
+  // The checks above wait on the CLIs: another run may have started meanwhile.
+  if (activeRun()) {
+    fail(res, 409, "another agent is already running");
+    return;
+  }
+  if (next) {
+    session.agent = next.id;
+    session.agentSessionId = undefined;
+  }
+  const prompt = session.agentSessionId ? message.prompt : handover(session, message.prompt);
+  if (next) session.transcript.push({ time: Date.now(), kind: "agent", text: `${next.name} takes over.` });
+  session.transcript.push({ time: Date.now(), kind: "text", text: message.shown });
   saveSession(session);
-  launch(session, text);
+  launch(session, prompt);
   sendJson(res, 200, { ok: true });
 }
 

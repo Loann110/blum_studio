@@ -195,7 +195,7 @@ async function readDetail(res: Response): Promise<string> {
 
 /* ---- stock photos ---- */
 
-const STOCK_SERVICES = ['blum', 'pexels', 'pixabay'] as const;
+const STOCK_SERVICES = ['blum', 'pexels', 'pixabay', 'unsplash'] as const;
 
 function stockStateEl(service: string): HTMLElement | null {
   return document.querySelector(`.stock-card[data-service="${service}"] .stock-state`);
